@@ -18,6 +18,9 @@ assert.equal(c.redactLog('auto login as Someone'),'auto login as [omitted]');
 for (const key of ['newPassword','currentPassword','authCode','username','email','sessionToken'])
  assert(!c.redactLog(JSON.stringify({[key]:'LEAKED_VALUE',ok:1})).includes('LEAKED_VALUE'),key);
 assert(!c.redactLog(JSON.stringify(JSON.stringify({sessionToken:'LEAKED_VALUE'}))).includes('LEAKED_VALUE'),'escaped JSON');
+{const s=c.redactLog(JSON.stringify(JSON.stringify({password:'ab"TAIL\\x',other:'KEEP'})));
+ assert(!s.includes('TAIL'),'escaped JSON with an inner quote: '+s);assert(s.includes('KEEP'),'escaped JSON redacted past its value: '+s);}
+{const t=Date.now();c.redactLog('"'+'token'.repeat(8000));c.redactLog('\\"'+'token'.repeat(8000));assert(Date.now()-t<100,'redaction backtracks on long keys');}
 assert(c.redactLog(JSON.stringify({gameVersionCode:11009,status:'ok'})).includes('11009'),'plain fields stay');
 function response(status,body,request='r1'){c.pendingLogin={username:'Alice',password:'correct',request:'r1'};c.reportHttpResult({handle:request,uri:'https://example.test/api/account/bnetUsernameAndPasswordLogin',state:'Finished',response:status?{status,body}:null},false);}
 response(200,JSON.stringify({resultCode:0,data:{token:'synthetic-token'}}));assert.equal(c.saved.at(-1).password,'correct');

@@ -43,8 +43,11 @@ function redactLog(message) {
     // Any key that names a secret (newPassword, sessionToken, authCode...)
     // or the account (username, email); then the same inside JSON that was
     // itself logged as a string (\"token\":\"...).
-    .replace(/("[A-Za-z_-]*(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]*"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"')
-    .replace(/(\\"[A-Za-z_-]*(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]*\\"\s*:\s*\\")[\s\S]*?(?=\\"|$)/gi, '$1[REDACTED]')
+    // Key length is capped so a long run of letters cannot backtrack for
+    // seconds. In the escaped form an inner quote is \\\" (an escaped
+    // backslash, then \"), so the value is read escape by escape.
+    .replace(/("[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]{0,40}"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"')
+    .replace(/(\\"[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]{0,40}\\"\s*:\s*\\")(?:\\\\(?:\\\\|\\"|\\[^\\"]|[^\\])|\\[^\\"]|[^\\])*(?=\\"|\\?$)/gi, '$1[REDACTED]')
     .replace(/\b(?:Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
     .replace(/((?:authorization|x-session-token)\s*:\s*)[^\r\n]*/gi, '$1[REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2}/g, '[REDACTED-JWT]')

@@ -6,8 +6,8 @@
   "abi": "arm64-v8a",
   "revision": 321,
   "version": "android-321-early-allocator",
-  "bytes": 641777,
-  "sha256": "c42acf3ed4bbac86b0053ca1198415d701046887d083ea4c02af72dc74a64588",
+  "bytes": 641843,
+  "sha256": "86ec70203f75715b2d7a7ddec7d62ea134417aa252da2baf2f7849f6cfb9b221",
   "resources": [
     {
       "name": "people.json",
@@ -20,5 +20,5 @@
       "bytes": 748977
     }
   ],
-  "sourceSha256": "0f9177c3d2f3e9c68947f54a792608e871e68c682bafc1d828e9e205470f7e9b"
+  "sourceSha256": "ea2d75291f46e0f429dc680b2dfda4a59cbcc544e4dfa5c0a908a8188df6d506"
 }

@@ -94,6 +94,11 @@ public class InstallerTest {
         if(DiagnosticsArchive.redact("{"+q+k+q+":"+q+"LEAK"+q+"}").contains("LEAK"))throw new AssertionError("Unredacted "+k);
       if(DiagnosticsArchive.redact("{"+esc+"sessionToken"+esc+":"+esc+"LEAK"+esc+"}").contains("LEAK"))throw new AssertionError("Escaped JSON token");
       if(!DiagnosticsArchive.redact("{"+q+"gameVersionCode"+q+":11009}").contains("11009"))throw new AssertionError("Plain field redacted");
+      String inner=DiagnosticsArchive.redact("{"+esc+"password"+esc+":"+esc+"ab"+b+b+esc+"TAIL"+esc+","+esc+"x"+esc+":"+esc+"KEEP"+esc+"}");
+      if(inner.contains("TAIL")||!inner.contains("KEEP"))throw new AssertionError("Escaped inner quote: "+inner);
+      StringBuilder run=new StringBuilder().append(q);for(int i=0;i<8000;i++)run.append("token");
+      long t0=System.nanoTime();DiagnosticsArchive.redact(run.toString());DiagnosticsArchive.redact(b+run.toString());
+      if(System.nanoTime()-t0>2_000_000_000L)throw new AssertionError("Redaction backtracks on long keys");
     }
     try {DiagnosticsArchive.reportFile(report.getParentFile(),"../../tesl-login.json");throw new AssertionError("Report traversal");}catch(FileNotFoundException good){}
     final long[] elapsed={0}; final int[] probes={0};

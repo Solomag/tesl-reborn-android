@@ -3545,7 +3545,7 @@ try {
 }
 const tagPtr = Memory.allocUtf8String("tesl-hook");
 function redactLog(message) {
-  return String(message).replace(/("[A-Za-z_-]*(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]*"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"').replace(/(\\"[A-Za-z_-]*(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]*\\"\s*:\s*\\")[\s\S]*?(?=\\"|$)/gi, "$1[REDACTED]").replace(/\b(?:Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]").replace(/((?:authorization|x-session-token)\s*:\s*)[^\r\n]*/gi, "$1[REDACTED]").replace(/\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2}/g, "[REDACTED-JWT]").replace(/(auto login as )[^\r\n]*/i, "$1[omitted]");
+  return String(message).replace(/("[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]{0,40}"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"').replace(/(\\"[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]{0,40}\\"\s*:\s*\\")(?:\\\\(?:\\\\|\\"|\\[^\\"]|[^\\])|\\[^\\"]|[^\\])*(?=\\"|\\?$)/gi, "$1[REDACTED]").replace(/\b(?:Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]").replace(/((?:authorization|x-session-token)\s*:\s*)[^\r\n]*/gi, "$1[REDACTED]").replace(/\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2}/g, "[REDACTED-JWT]").replace(/(auto login as )[^\r\n]*/i, "$1[omitted]");
 }
 let portLog = null;
 try {
