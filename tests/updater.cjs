@@ -208,6 +208,23 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
  }
 }
 {
+ // An inbox test does not hold back releases (it may be an old one another
+ // app dropped into shared storage), and is not staged again while active.
+ const inbox9=sign({...unsignedMeta(9),signedFor:'inbox'});
+ const f=fixture({config:{allowLocalUpdates:true,feedUrl:'https://updates.example/manifest.json'}});
+ f.disk.cores[sha(code(9))]=code(9);
+ f.disk.state={schema:1,active:inbox9,previous:null,pending:null,booting:null,rejected:[]};
+ f.disk.inboxManifest=inbox9;f.disk.inbox=code(9);
+ const u=f.launch();assert.equal(f.loaded.at(-1),code(9));assert.equal(f.disk.state.pending,null,'active inbox test not restaged');
+ u.ready();
+ u.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(6),url:'https://updates.example/6/hook.js'}):code(6)));
+ assert.equal(f.disk.state.pending.revision,6,'a release below the inbox test still installs');
+ // The test stays in the inbox: the release keeps running, no swapping back.
+ for(let i=0;i<3;i++){const v=f.launch();v.ready();
+  v.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(6),url:'https://updates.example/6/hook.js'}):code(6)));
+  assert.equal(f.loaded.at(-1),code(6));assert.equal(f.disk.state.pending,null);}
+}
+{
  // The old owner's address still finds the moved channel.
  const repo='https://raw.githubusercontent.com/Solomag/tesl-reborn-android/';
  const old='https://raw.githubusercontent.com/ssorgatem/tesl-reborn-android/';

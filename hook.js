@@ -670,14 +670,18 @@ function createRebornUpdater(io, embedded) {
     if (typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash) && !state.rejected.includes(hash))
       state.rejected = state.rejected.concat(hash).slice(-16);
   }
-  function floor() {
-    return Math.max(embedded.meta.revision, ...[state.active, state.pending].map(m => {
-      try { return validate(m).revision; } catch (_) { return 0; }
+  // A local inbox test does not raise the floor for releases: an old test
+  // with a high revision (the inbox sits in shared storage on Android 8-10)
+  // must not hold back every feed release below it. Previous counts too, so
+  // a test and a release do not take turns on each start.
+  function floor(inbox) {
+    return Math.max(embedded.meta.revision, ...[state.active, state.pending, state.previous].map(m => {
+      try { return !inbox && m.signedFor === "inbox" ? 0 : validate(m).revision; } catch (_) { return 0; }
     }));
   }
   function wanted(meta) {
     const clean = validate(meta);
-    return clean.revision > floor() && !state.rejected.includes(clean.sha256);
+    return clean.revision > floor(clean.signedFor === "inbox") && !state.rejected.includes(clean.sha256);
   }
   function stage(meta, code, inbox) {
     const clean = validate(meta);

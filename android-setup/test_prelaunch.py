@@ -88,6 +88,9 @@ public class PrelaunchTest {
   File dropped=dir(root,"dropped");PackInstaller.writeJson(state(dropped),new JSONObject().put("schema",1).put("rejected",new JSONArray()).put("badSignatures",new JSONArray().put(meta(51).getString("sha256")+":__SIGNATURE__")));
   if(!PrelaunchUpdater.check(dropped,config(),meta(49),(u,l,c)->{if(!u.endsWith("manifest.json"))throw new AssertionError("Dropped signature downloaded");return manifest().toString().getBytes("UTF-8");},new PrelaunchUpdater.Cancellation(),s->{}).equals("bad-signature"))throw new AssertionError("Dropped signature offered");
   if(!PrelaunchUpdater.offer(dropped,config(),meta(49),transport(manifest().put("signature","00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"),code),new PrelaunchUpdater.Cancellation()).newer())throw new AssertionError("Another signature blocked");
+  // A local inbox test (active, kept with signedFor by the loader) does not hold back releases.
+  File inboxActive=dir(root,"inboxactive");PackInstaller.writeJson(state(inboxActive),new JSONObject().put("schema",1).put("rejected",new JSONArray()).put("active",meta(60).put("signature","00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000").put("signedFor","inbox")));
+  if(!PrelaunchUpdater.offer(inboxActive,config(),meta(49),transport(manifest(),code),new PrelaunchUpdater.Cancellation()).newer())throw new AssertionError("Inbox test held back a release");
   JSONObject bad=manifest().put("signature","xyz");reject(()->PrelaunchUpdater.check(dir(root,"badsig"),config(),meta(49),transport(bad,code),new PrelaunchUpdater.Cancellation(),s->{}));
   PackInstaller.writeJson(new File(root,"embedded.json"),meta(49));
   try(FileOutputStream out=new FileOutputStream(new File(root,"embedded.js"))){out.write(code);}
