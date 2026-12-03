@@ -163,7 +163,7 @@ public final class PrelaunchUpdater {
     if(!state.isNull("booting"))return new Offer("recovery-first",null,null); // Let API 1 reject the previous failed trial first.
     JSONObject remote=readManifest(transport.get(feed,32768,cancel));
     JSONObject clean=validate(remote);
-    long floor=Math.max(Math.max(integer(base,"revision"),revision(state.optJSONObject("previous"))),Math.max(revision(state.optJSONObject("active")),revision(state.optJSONObject("pending"))));
+    long floor=Math.max(integer(base,"revision"),Math.max(revision(state.optJSONObject("active")),revision(state.optJSONObject("pending"))));
     if(integer(clean,"revision")<=floor)return new Offer("up-to-date",clean,null);
     JSONArray rejected=state.getJSONArray("rejected");String hash=clean.getString("sha256");
     for(int i=0;i<rejected.length();i++)if(hash.equals(rejected.optString(i)))return new Offer("rejected",clean,null);

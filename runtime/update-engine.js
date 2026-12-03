@@ -107,10 +107,9 @@ function createRebornUpdater(io, embedded) {
   }
   // A local inbox test does not raise the floor for releases: an old test
   // with a high revision (the inbox sits in shared storage on Android 8-10)
-  // must not hold back every feed release below it. Previous counts too, so
-  // a test and a release do not take turns on each start.
+  // must not hold back every feed release below it.
   function floor(inbox) {
-    return Math.max(embedded.meta.revision, ...[state.active, state.pending, state.previous].map(m => {
+    return Math.max(embedded.meta.revision, ...[state.active, state.pending].map(m => {
       try { return !inbox && m.signedFor === "inbox" ? 0 : validate(m).revision; } catch (_) { return 0; }
     }));
   }
@@ -128,6 +127,9 @@ function createRebornUpdater(io, embedded) {
     io.writeCore(clean.sha256, code);
     verify(clean, io.readCore(clean.sha256, LIMIT));
     state.pending = clean;
+    // Each inbox file is staged once: one left in place does not come back
+    // over every later release.
+    if (inbox) state.inboxStaged = `${clean.sha256}:${clean.revision}`;
     save();
     report("restart-required", clean.version);
     return true;
@@ -148,7 +150,8 @@ function createRebornUpdater(io, embedded) {
     if (!config.safeMode && config.allowLocalUpdates) {
       try {
         const local = io.readJSON("inboxManifest", 32768);
-        if (local && wanted(local)) stage(local, io.readInbox(LIMIT), true);
+        if (local && wanted(local) && state.inboxStaged !== `${local.sha256}:${local.revision}`)
+          stage(local, io.readInbox(LIMIT), true);
       } catch (error) { report("local-update-rejected", String(error)); }
     }
     if (config.safeMode) {

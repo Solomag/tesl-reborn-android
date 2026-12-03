@@ -219,10 +219,24 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
  u.ready();
  u.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(6),url:'https://updates.example/6/hook.js'}):code(6)));
  assert.equal(f.disk.state.pending.revision,6,'a release below the inbox test still installs');
- // The test stays in the inbox: the release keeps running, no swapping back.
- for(let i=0;i<3;i++){const v=f.launch();v.ready();
-  v.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(6),url:'https://updates.example/6/hook.js'}):code(6)));
-  assert.equal(f.loaded.at(-1),code(6));assert.equal(f.disk.state.pending,null);}
+ // The test stays in the inbox: each later release keeps running, the old
+ // test never comes back.
+ f.disk.state.inboxStaged=`${inbox9.sha256}:9`;
+ for(const r of [6,7,8]){
+  for(let i=0;i<2;i++){const v=f.launch();v.ready();
+   v.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(r),url:`https://updates.example/${r}/hook.js`}):code(r)));}
+  const v=f.launch();v.ready();assert.equal(f.loaded.at(-1),code(r),`release ${r}`);assert.equal(f.disk.state.pending,null);
+ }
+}
+{
+ // A release that failed to read once and fell back to previous comes again.
+ const f=fixture({config:{feedUrl:'https://updates.example/manifest.json'}});
+ f.disk.cores[sha(code(6))]=code(6);
+ f.disk.state={schema:1,active:meta(7),previous:meta(6),pending:null,booting:null,rejected:[]};
+ const u=f.launch();assert.equal(f.loaded.at(-1),code(6));u.ready();
+ assert.equal(f.disk.state.active.revision,6);
+ u.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(7),url:'https://updates.example/7/hook.js'}):code(7)));
+ assert.equal(f.disk.state.pending?.revision,7,'release 7 is fetched again');
 }
 {
  // The old owner's address still finds the moved channel.
