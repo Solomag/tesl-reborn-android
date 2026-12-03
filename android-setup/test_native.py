@@ -99,6 +99,10 @@ public class InstallerTest {
       StringBuilder run=new StringBuilder().append(q);for(int i=0;i<8000;i++)run.append("token");
       long t0=System.nanoTime();DiagnosticsArchive.redact(run.toString());DiagnosticsArchive.redact(b+run.toString());
       if(System.nanoTime()-t0>2_000_000_000L)throw new AssertionError("Redaction backtracks on long keys");
+      StringBuilder longValue=new StringBuilder();for(int i=0;i<50000;i++)longValue.append('a');
+      if(DiagnosticsArchive.redact(q+"password"+q+":"+q+longValue+q).contains("aaaa"))throw new AssertionError("Long value");
+      if(DiagnosticsArchive.redact(esc+"password"+esc+":"+esc+longValue+esc).contains("aaaa"))throw new AssertionError("Long escaped value");
+      if(DiagnosticsArchive.redact(esc+"password"+esc+":"+esc+"abc"+b+b).contains("abc"))throw new AssertionError("Truncated escaped value");
     }
     try {DiagnosticsArchive.reportFile(report.getParentFile(),"../../tesl-login.json");throw new AssertionError("Report traversal");}catch(FileNotFoundException good){}
     final long[] elapsed={0}; final int[] probes={0};

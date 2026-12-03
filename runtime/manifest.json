@@ -7,7 +7,7 @@
   "revision": 321,
   "version": "android-321-early-allocator",
   "bytes": 641843,
-  "sha256": "86ec70203f75715b2d7a7ddec7d62ea134417aa252da2baf2f7849f6cfb9b221",
+  "sha256": "4e276353357e8601002d2c473477f56f75a31ecaede10b4221b948ab9764e9be",
   "resources": [
     {
       "name": "people.json",
@@ -20,5 +20,5 @@
       "bytes": 748977
     }
   ],
-  "sourceSha256": "ea2d75291f46e0f429dc680b2dfda4a59cbcc544e4dfa5c0a908a8188df6d506"
+  "sourceSha256": "105ed04d1961fe333f0c7491c3e000b5df7bd474458ec4a61ae4da7b0b84d918"
 }

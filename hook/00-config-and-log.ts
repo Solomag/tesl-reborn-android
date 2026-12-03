@@ -47,7 +47,7 @@ function redactLog(message) {
     // seconds. In the escaped form an inner quote is \\\" (an escaped
     // backslash, then \"), so the value is read escape by escape.
     .replace(/("[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]{0,40}"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"')
-    .replace(/(\\"[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]{0,40}\\"\s*:\s*\\")(?:\\\\(?:\\\\|\\"|\\[^\\"]|[^\\])|\\[^\\"]|[^\\])*(?=\\"|\\?$)/gi, '$1[REDACTED]')
+    .replace(/(\\"[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]{0,40}\\"\s*:\s*\\")(?:\\\\(?:\\\\|\\"|\\[^\\"]|[^\\])|\\[^\\"]|[^\\])*(?=\\"|\\*$)/gi, '$1[REDACTED]')
     .replace(/\b(?:Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
     .replace(/((?:authorization|x-session-token)\s*:\s*)[^\r\n]*/gi, '$1[REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2}/g, '[REDACTED-JWT]')

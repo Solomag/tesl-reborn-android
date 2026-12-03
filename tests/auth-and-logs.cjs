@@ -20,6 +20,8 @@ for (const key of ['newPassword','currentPassword','authCode','username','email'
 assert(!c.redactLog(JSON.stringify(JSON.stringify({sessionToken:'LEAKED_VALUE'}))).includes('LEAKED_VALUE'),'escaped JSON');
 {const s=c.redactLog(JSON.stringify(JSON.stringify({password:'ab"TAIL\\x',other:'KEEP'})));
  assert(!s.includes('TAIL'),'escaped JSON with an inner quote: '+s);assert(s.includes('KEEP'),'escaped JSON redacted past its value: '+s);}
+for(const tail of ['\\\\','\\\\\\','\\\\\\"de\\\\','\\\\\\"de\\\\\\'])
+ assert(!c.redactLog('\\"password\\":\\"abc'+tail).includes('abc'),'truncated escaped value ending in backslashes: '+tail);
 {const t=Date.now();c.redactLog('"'+'token'.repeat(8000));c.redactLog('\\"'+'token'.repeat(8000));assert(Date.now()-t<100,'redaction backtracks on long keys');}
 assert(c.redactLog(JSON.stringify({gameVersionCode:11009,status:'ok'})).includes('11009'),'plain fields stay');
 function response(status,body,request='r1'){c.pendingLogin={username:'Alice',password:'correct',request:'r1'};c.reportHttpResult({handle:request,uri:'https://example.test/api/account/bnetUsernameAndPasswordLogin',state:'Finished',response:status?{status,body}:null},false);}
