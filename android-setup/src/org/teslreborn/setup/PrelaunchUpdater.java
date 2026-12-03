@@ -165,7 +165,12 @@ public final class PrelaunchUpdater {
     if(integer(clean,"revision")<=floor)return new Offer("up-to-date",clean,null);
     JSONArray rejected=state.getJSONArray("rejected");String hash=clean.getString("sha256");
     for(int i=0;i<rejected.length();i++)if(hash.equals(rejected.optString(i)))return new Offer("rejected",clean,null);
-    if(!clean.has("signature"))return new Offer("unsigned",clean,null);
+    // A local inbox test is never a release; the loader would drop it.
+    if(!clean.has("signature")||remote.has("signedFor"))return new Offer("unsigned",clean,null);
+    // The loader found this exact signature wrong (it checks; this side
+    // cannot): fetching it again would only stop the game for nothing.
+    JSONArray bad=state.optJSONArray("badSignatures");String key=hash+":"+clean.getString("signature");
+    if(bad!=null)for(int i=0;i<bad.length();i++)if(key.equals(bad.optString(i)))return new Offer("bad-signature",clean,null);
     String url=remote.getString("url");if(!host.equals(origin(url))||!UpdateConfig.allowed(url))throw new IOException("Update payload is outside the update channel");
     return new Offer("newer",clean,url);
   }

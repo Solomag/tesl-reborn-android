@@ -188,6 +188,7 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
  f.disk.state.pending={...unsignedMeta(6),signature:'11'.repeat(64)};f.launch();
  assert.equal(f.loaded.at(-1),code(5));assert.equal(f.disk.state.pending,null);
  assert(!f.disk.state.rejected.includes(sha(code(6))));
+ assert.deepEqual(f.disk.state.badSignatures,[sha(code(6))+':'+'11'.repeat(64)],'the launcher must not fetch that copy again');
  f.disk.state.pending=meta(6);f.launch();assert.equal(f.loaded.at(-1),code(6),'the signed release still installs');
 }
 {

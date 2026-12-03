@@ -41,8 +41,9 @@ Commit and push to `android-ui-and-update-loader`.
 
 From APK level 4 the loader stages only manifests signed with the release
 key whose public half `runtime/channel.json` pins (`publicKey`), and reads
-feeds and payloads only under `allowedFeeds` (this repository; the old
-`ssorgatem/…` address for phones not yet moved). The signature is the guard:
+feeds and payloads only under `allowedFeeds` (this repository's two channel
+branches; an old `ssorgatem/…` address is first rewritten to `Solomag/…`).
+The signature is the guard:
 GitHub also serves commits of forks under the repository's raw address, so
 the address list only keeps other hosts out. `UpdateConfig.java` holds the
 same list (a test compares them). `publish_hook.py` signs with
@@ -55,6 +56,10 @@ the private key from `TESL_CORE_SIGNING_KEY` or
   in CI or in a chat.
 - A local inbox test (`tesl-reborn-inbox/manifest.json`) needs a signed
   manifest too: `python tools/core_signing.py sign path/to/manifest.json`.
+  It is signed as an inbox test (`signedFor`), which no feed can pass on.
+- A manifest whose signature the loader finds wrong is remembered by that
+  exact signature (`badSignatures` in state.json): the launcher does not
+  fetch it again, and a correctly signed copy of the same file still comes.
 - `python tools/core_signing.py public` prints the pinned key for checking;
   `keygen` makes a new one (only for a planned key change, with a new APK).
 

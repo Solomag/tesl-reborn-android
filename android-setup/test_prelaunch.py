@@ -82,6 +82,12 @@ public class PrelaunchTest {
   if(!PrelaunchUpdater.offer(dir(root,"unsigned"),config(),meta(49),transport(unsigned,code),new PrelaunchUpdater.Cancellation()).status.equals("unsigned"))throw new AssertionError("Unsigned manifest offered");
   JSONObject foreign=new JSONObject().put("feedUrl","https://example.test/manifest.json");
   if(!PrelaunchUpdater.check(dir(root,"foreign"),foreign,meta(49),(u,l,c)->{throw new AssertionError("Foreign feed fetched");},new PrelaunchUpdater.Cancellation(),s->{}).equals("feed-not-allowed"))throw new AssertionError("Foreign feed read");
+  JSONObject inbox=manifest().put("signedFor","inbox");
+  if(!PrelaunchUpdater.offer(dir(root,"inbox"),config(),meta(49),transport(inbox,code),new PrelaunchUpdater.Cancellation()).status.equals("unsigned"))throw new AssertionError("Inbox test offered as a release");
+  // A signature the loader found wrong is not fetched again (another one for the same file is).
+  File dropped=dir(root,"dropped");PackInstaller.writeJson(state(dropped),new JSONObject().put("schema",1).put("rejected",new JSONArray()).put("badSignatures",new JSONArray().put(meta(51).getString("sha256")+":__SIGNATURE__")));
+  if(!PrelaunchUpdater.check(dropped,config(),meta(49),(u,l,c)->{if(!u.endsWith("manifest.json"))throw new AssertionError("Dropped signature downloaded");return manifest().toString().getBytes("UTF-8");},new PrelaunchUpdater.Cancellation(),s->{}).equals("bad-signature"))throw new AssertionError("Dropped signature offered");
+  if(!PrelaunchUpdater.offer(dropped,config(),meta(49),transport(manifest().put("signature","00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"),code),new PrelaunchUpdater.Cancellation()).newer())throw new AssertionError("Another signature blocked");
   JSONObject bad=manifest().put("signature","xyz");reject(()->PrelaunchUpdater.check(dir(root,"badsig"),config(),meta(49),transport(bad,code),new PrelaunchUpdater.Cancellation(),s->{}));
   PackInstaller.writeJson(new File(root,"embedded.json"),meta(49));
   try(FileOutputStream out=new FileOutputStream(new File(root,"embedded.js"))){out.write(code);}

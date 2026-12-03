@@ -35,9 +35,6 @@ class SelectChannelTest(unittest.TestCase):
         self.assertIn('"' + channels["channels"]["test"] + '"', java)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class AllowedFeedsTest(unittest.TestCase):
     def test_java_launcher_allows_the_same_feeds_as_the_loader(self):
@@ -53,3 +50,7 @@ class AllowedFeedsTest(unittest.TestCase):
         self.assertEqual(sorted(prefixes), sorted(channels["allowedFeeds"]))
         for url in channels["channels"].values():
             self.assertTrue(any(url.startswith(p) for p in channels["allowedFeeds"]), url)
+
+
+if __name__ == "__main__":
+    unittest.main()

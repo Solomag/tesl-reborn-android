@@ -60,8 +60,17 @@ function createRebornUpdater(io, embedded) {
     if (!clean.signature) throw Error("Unsigned release manifest");
     const text = signedText(clean), message = new Uint8Array(text.length);
     for (let i = 0; i < text.length; i++) message[i] = text.charCodeAt(i) & 0xff;
-    if (!io.verifySignature(message, bytes(clean.signature), bytes(embedded.publicKey)))
-      throw Error("Release manifest signature does not match");
+    if (!io.verifySignature(message, bytes(clean.signature), bytes(embedded.publicKey))) {
+      const error = Error("Release manifest signature does not match");
+      error.badSignature = `${clean.sha256}:${clean.signature}`;
+      throw error;
+    }
+  }
+  // The launcher cannot check signatures: it skips a manifest whose exact
+  // signature failed here (only that copy, so the real release still comes).
+  function badSignature(key) {
+    const list = Array.isArray(state.badSignatures) ? state.badSignatures : [];
+    if (!list.includes(key)) state.badSignatures = list.concat(key).slice(-16);
   }
   function validate(meta) {
     if (!meta || meta.schema !== 1 || meta.format !== "tesl-reborn-hook-v1" ||
@@ -159,6 +168,7 @@ function createRebornUpdater(io, embedded) {
           // A pending patch that cannot be read is dropped either way, so the
           // same revision can be downloaded again unless it was proven bad.
           if (error && error.integrity) reject(candidate && candidate.sha256);
+          if (error && error.badSignature) badSignature(error.badSignature);
           if (candidate === state.pending) state.pending = null;
           save();
           report(error && error.integrity ? "cached-update-rejected" : "cached-update-unreadable", String(error));
