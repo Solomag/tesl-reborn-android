@@ -107,16 +107,19 @@
       let written = 0;
       for (const f of files) {
         const path = `${target}/${f.name}`;
-        if (!fileExists(path)) {
+        // Sizes, as in the per-file branch: a start killed while it wrote
+        // this file leaves it short, and a short bundle never loads.
+        if (fileSize(path) !== f.size) {
           makeDirectory(path.substring(0, path.lastIndexOf("/")));
           const out = new File(path, "wb");
-          let done = 0;
-          while (done < f.size) {
-            const n = Math.min(4 * 1024 * 1024, f.size - done);
-            out.write(zip.read(cache, offset + done, n));
-            done += n;
-          }
-          out.close();
+          try {
+            let done = 0;
+            while (done < f.size) {
+              const n = Math.min(4 * 1024 * 1024, f.size - done);
+              out.write(zip.read(cache, offset + done, n));
+              done += n;
+            }
+          } finally { out.close(); }
           written++;
         }
         offset += f.size;

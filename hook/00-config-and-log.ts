@@ -8,7 +8,6 @@
 import "frida-il2cpp-bridge";
 declare const console: { log(...a: any[]): void };
 
-const CONFIG_LOCAL = "http://localhost:3000/config.json";
 const CONFIG_URL = "https://tesl-reborn.com/config.json";
 const PLUGIN_VERSION = "1.3.1-beta";     // sent as X-TeslRebornPlugin-Version (= Plugin.GetVersionString(): version + "-beta"); bump when the plugin updates
 // The server expects a Windows/Steam client, so we present as one:
@@ -41,7 +40,11 @@ const tagPtr = Memory.allocUtf8String("tesl-hook");
 function redactLog(message) {
   // Handle escaped quotes and unterminated values before limiting log length.
   return String(message)
-    .replace(/("(?:password|encryptedAppTicket|token|sessionToken|access_token|refresh_token|authorization|x-session-token)"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"')
+    // Any key that names a secret (newPassword, sessionToken, authCode...)
+    // or the account (username, email); then the same inside JSON that was
+    // itself logged as a string (\"token\":\"...).
+    .replace(/("[A-Za-z_-]*(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]*"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"')
+    .replace(/(\\"[A-Za-z_-]*(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]*\\"\s*:\s*\\")[\s\S]*?(?=\\"|$)/gi, '$1[REDACTED]')
     .replace(/\b(?:Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
     .replace(/((?:authorization|x-session-token)\s*:\s*)[^\r\n]*/gi, '$1[REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2}/g, '[REDACTED-JWT]')

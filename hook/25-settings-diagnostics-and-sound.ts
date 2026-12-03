@@ -104,13 +104,16 @@
       hookAttach(method.virtualAddress, {
         onEnter(args) {
           const self = new Il2Cpp.Object(args[0]).ref(false), ticket = ++pending;
+          // Every call takes a handle; it is freed when its save runs or is
+          // superseded, or a slider drag piles up handles for the session.
           schedule(1000, () => {
-            if (ticket !== pending) return;
             try {
+              if (ticket !== pending) return;
               const live = self.target; if (!live || live.isNull()) return;
               live.method("SaveSettings").invoke(); prefs.method("Save").invoke();
               log(`sound settings: saved after ${name}`);
             } catch (error) { log(`sound settings: save failed: ${error}`); }
+            finally { try { self.free(); } catch (_) {} }
           }, "sound settings save");
         }
       });

@@ -169,10 +169,17 @@
       const key = popup.handle.toString();
       if (pending.has(key)) return;
       pending.add(key);
+      // A weak handle between the passes: a popup closed meanwhile may be
+      // collected, and its bare pointer would then reach Unity.
+      const root = popup.ref(false);
       const attempt = (step) => schedule([400, 1200, 2500][step], () => {
         let done = false;
-        try { done = !unityAlive(popup) || fit(popup) === true; } catch (error) { log(`popup fit failed: ${error}`); }
-        if (!done && step < 2) attempt(step + 1); else pending.delete(key);
+        try {
+          const live = root.target;
+          done = !live || isNull(live) || !unityAlive(live) || fit(live) === true;
+        } catch (error) { log(`popup fit failed: ${error}`); }
+        if (!done && step < 2) attempt(step + 1);
+        else { pending.delete(key); try { root.free(); } catch (_) {} }
       }, "popup fit");
       attempt(0);
     };

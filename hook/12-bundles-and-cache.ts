@@ -23,7 +23,9 @@ void platform_leave (GumInvocationContext * ic) { if (depth > 0) gum_invocation_
 `, { depth });
       Interceptor.attach(load, { onEnter: cm.load_enter, onLeave: cm.load_leave } as any);
       Interceptor.attach(platform, { onLeave: cm.platform_leave } as any);
-      (globalThis as any).__teslBundlesKeep = cm;
+      // The counter is only a symbol of the module: keep it too, or the
+      // collector frees it while the listeners still count in it.
+      (globalThis as any).__teslBundlesKeep = [cm, depth];
       log("PlatformUtils.PlatformDownloadsBundles -> false while loading bundles (manifest from OBB, native)");
     } catch (error) {
       let inLoad = false;

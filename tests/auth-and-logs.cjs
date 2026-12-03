@@ -14,6 +14,11 @@ assert(!c.redactLog('{"encryptedAppTicket":"TRUNCATED_SECRET').includes('TRUNCAT
 assert(!c.redactLog('{"password":"TRUNCATED_SECRET' + String.fromCharCode(92)).includes('TRUNCATED_SECRET'));
 assert(!c.redactLog('Authorization: Basic SECRET\nX-Session-Token: SECRET').includes('SECRET'));
 assert.equal(c.redactLog('auto login as Someone'),'auto login as [omitted]');
+// Other secret and account keys, and JSON logged inside a string.
+for (const key of ['newPassword','currentPassword','authCode','username','email','sessionToken'])
+ assert(!c.redactLog(JSON.stringify({[key]:'LEAKED_VALUE',ok:1})).includes('LEAKED_VALUE'),key);
+assert(!c.redactLog(JSON.stringify(JSON.stringify({sessionToken:'LEAKED_VALUE'}))).includes('LEAKED_VALUE'),'escaped JSON');
+assert(c.redactLog(JSON.stringify({gameVersionCode:11009,status:'ok'})).includes('11009'),'plain fields stay');
 function response(status,body,request='r1'){c.pendingLogin={username:'Alice',password:'correct',request:'r1'};c.reportHttpResult({handle:request,uri:'https://example.test/api/account/bnetUsernameAndPasswordLogin',state:'Finished',response:status?{status,body}:null},false);}
 response(200,JSON.stringify({resultCode:0,data:{token:'synthetic-token'}}));assert.equal(c.saved.at(-1).password,'correct');
 const before=c.saved.length;

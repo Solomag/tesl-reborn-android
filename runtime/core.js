@@ -3518,7 +3518,6 @@ globalThis.Il2Cpp = Il2Cpp2;
 var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
-const CONFIG_LOCAL = "http://localhost:3000/config.json";
 const CONFIG_URL = "https://tesl-reborn.com/config.json";
 const PLUGIN_VERSION = "1.3.1-beta";
 const COMPONENT_TYPE = "win";
@@ -3546,7 +3545,7 @@ try {
 }
 const tagPtr = Memory.allocUtf8String("tesl-hook");
 function redactLog(message) {
-  return String(message).replace(/("(?:password|encryptedAppTicket|token|sessionToken|access_token|refresh_token|authorization|x-session-token)"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"').replace(/\b(?:Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]").replace(/((?:authorization|x-session-token)\s*:\s*)[^\r\n]*/gi, "$1[REDACTED]").replace(/\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2}/g, "[REDACTED-JWT]").replace(/(auto login as )[^\r\n]*/i, "$1[omitted]");
+  return String(message).replace(/("[A-Za-z_-]*(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]*"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"').replace(/(\\"[A-Za-z_-]*(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]*\\"\s*:\s*\\")[\s\S]*?(?=\\"|$)/gi, "$1[REDACTED]").replace(/\b(?:Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]").replace(/((?:authorization|x-session-token)\s*:\s*)[^\r\n]*/gi, "$1[REDACTED]").replace(/\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2}/g, "[REDACTED-JWT]").replace(/(auto login as )[^\r\n]*/i, "$1[omitted]");
 }
 let portLog = null;
 try {
@@ -5000,7 +4999,10 @@ const unityPlayerLoop = /* @__PURE__ */ (() => {
       }
       return value;
     };
-    const classOf = (o) => f(31, "pointer", ["pointer"])(o);
+    const classOf = (o) => {
+      if (none(o)) throw Error("null Java object");
+      return f(31, "pointer", ["pointer"])(o);
+    };
     const field = (o, name, sig) => checked(f(94, "pointer", ["pointer", "pointer", "pointer"])(classOf(o), Memory.allocUtf8String(name), Memory.allocUtf8String(sig)), `no field ${name}`);
     const values = (args) => {
       const block = Memory.alloc(8 * Math.max(1, args.length));
@@ -5547,7 +5549,7 @@ Il2Cpp.perform(() => {
   section("config redirect", () => {
     hookAttach(cls(img, "SparkleServices.FetchConfig").method("StartProcess").virtualAddress, {
       onEnter(args) {
-        args[1] = Il2Cpp.string(CONFIG_LOCAL).handle;
+        args[1] = Il2Cpp.string(CONFIG_URL).handle;
         args[2] = Il2Cpp.string(CONFIG_URL).handle;
         args[3] = ptr(1);
         log("FetchConfig.StartProcess redirected");
@@ -5729,7 +5731,7 @@ void platform_leave (GumInvocationContext * ic) { if (depth > 0) gum_invocation_
 `, { depth });
       Interceptor.attach(load, { onEnter: cm.load_enter, onLeave: cm.load_leave });
       Interceptor.attach(platform, { onLeave: cm.platform_leave });
-      globalThis.__teslBundlesKeep = cm;
+      globalThis.__teslBundlesKeep = [cm, depth];
       log("PlatformUtils.PlatformDownloadsBundles -> false while loading bundles (manifest from OBB, native)");
     } catch (error) {
       let inLoad = false;
@@ -8082,16 +8084,19 @@ void onLeave (GumInvocationContext * ic) {
         let written = 0;
         for (const f of files) {
           const path = `${target}/${f.name}`;
-          if (!fileExists(path)) {
+          if (fileSize(path) !== f.size) {
             makeDirectory(path.substring(0, path.lastIndexOf("/")));
             const out = new File(path, "wb");
-            let done = 0;
-            while (done < f.size) {
-              const n = Math.min(4 * 1024 * 1024, f.size - done);
-              out.write(zip.read(cache, offset + done, n));
-              done += n;
+            try {
+              let done = 0;
+              while (done < f.size) {
+                const n = Math.min(4 * 1024 * 1024, f.size - done);
+                out.write(zip.read(cache, offset + done, n));
+                done += n;
+              }
+            } finally {
+              out.close();
             }
-            out.close();
             written++;
           }
           offset += f.size;
@@ -11380,8 +11385,8 @@ void render_leave (GumInvocationContext * ic) { Slot * s = slot (render_camera);
         onEnter(args) {
           const self = new Il2Cpp.Object(args[0]).ref(false), ticket = ++pending2;
           schedule(1e3, () => {
-            if (ticket !== pending2) return;
             try {
+              if (ticket !== pending2) return;
               const live = self.target;
               if (!live || live.isNull()) return;
               live.method("SaveSettings").invoke();
@@ -11389,6 +11394,11 @@ void render_leave (GumInvocationContext * ic) { Slot * s = slot (render_camera);
               log(`sound settings: saved after ${name}`);
             } catch (error) {
               log(`sound settings: save failed: ${error}`);
+            } finally {
+              try {
+                self.free();
+              } catch (_) {
+              }
             }
           }, "sound settings save");
         }
@@ -14167,15 +14177,23 @@ Android ${Number.isSafeInteger(revision) ? patchVersion(revision) : "embedded"}$
       const key = popup.handle.toString();
       if (pending2.has(key)) return;
       pending2.add(key);
+      const root = popup.ref(false);
       const attempt = (step) => schedule([400, 1200, 2500][step], () => {
         let done = false;
         try {
-          done = !unityAlive(popup) || fit(popup) === true;
+          const live = root.target;
+          done = !live || isNull(live) || !unityAlive(live) || fit(live) === true;
         } catch (error) {
           log(`popup fit failed: ${error}`);
         }
         if (!done && step < 2) attempt(step + 1);
-        else pending2.delete(key);
+        else {
+          pending2.delete(key);
+          try {
+            root.free();
+          } catch (_) {
+          }
+        }
       }, "popup fit");
       attempt(0);
     };

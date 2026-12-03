@@ -104,7 +104,12 @@ const unityPlayerLoop = (() => {
     const f = (index: number, ret: string, args: string[]) => table(env, index, ret, args);
     const pending = f(228, "uint8", []), clear = f(17, "void", []);
     const checked = <R>(value: R, what: string): R => { if (pending()) { clear(); throw Error(what); } return value; };
-    const classOf = (o: NativePointer) => f(31, "pointer", ["pointer"])(o);
+    // GetObjectClass(NULL) aborts the process (UnityPlayer tearing down
+    // clears these fields): a JS error instead, which revive() reports.
+    const classOf = (o: NativePointer) => {
+      if (none(o)) throw Error("null Java object");
+      return f(31, "pointer", ["pointer"])(o);
+    };
     const field = (o: NativePointer, name: string, sig: string) =>
       checked(f(94, "pointer", ["pointer", "pointer", "pointer"])(classOf(o), Memory.allocUtf8String(name), Memory.allocUtf8String(sig)), `no field ${name}`);
     const values = (args: (number | NativePointer)[]) => {

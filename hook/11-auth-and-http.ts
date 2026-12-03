@@ -169,7 +169,9 @@
   section("config redirect", () => {
     hookAttach(cls(img, "SparkleServices.FetchConfig").method("StartProcess").virtualAddress, {
       onEnter(args) {
-        args[1] = Il2Cpp.string(CONFIG_LOCAL).handle;
+        // The "local" try goes to the real server too: on a phone any app
+        // can listen on localhost:3000 and hand out its own login endpoints.
+        args[1] = Il2Cpp.string(CONFIG_URL).handle;
         args[2] = Il2Cpp.string(CONFIG_URL).handle;
         args[3] = ptr(1);
         log("FetchConfig.StartProcess redirected");
