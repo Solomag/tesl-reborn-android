@@ -105,6 +105,9 @@ def guards(hook_source):
             off = offset_of(name, m.start())
             if off is not None:
                 found.append((name, off, m.group(2)))
+    # Signature tables: ["add", 0x179b10, "fc6f..."] (hook/06-unity-allocator.ts).
+    for m in re.finditer(r'\["(\w+)", (0x[0-9a-f]+), "([0-9a-f]+)"\]', hook_source):
+        found.append((m.group(1), int(m.group(2), 16), m.group(3)))
     return found
 
 
