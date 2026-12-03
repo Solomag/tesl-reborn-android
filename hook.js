@@ -633,6 +633,9 @@ function createRebornUpdater(io, embedded) {
   }
   // The launcher cannot check signatures: it skips a manifest whose exact
   // signature failed here (only that copy, so the real release still comes).
+  function inboxStaged() {
+    return Array.isArray(state.inboxStaged) ? state.inboxStaged : [];
+  }
   function badSignature(key) {
     const list = Array.isArray(state.badSignatures) ? state.badSignatures : [];
     if (!list.includes(key)) state.badSignatures = list.concat(key).slice(-16);
@@ -697,7 +700,7 @@ function createRebornUpdater(io, embedded) {
     state.pending = clean;
     // Each inbox file is staged once: one left in place does not come back
     // over every later release.
-    if (inbox) state.inboxStaged = `${clean.sha256}:${clean.revision}`;
+    if (inbox) state.inboxStaged = inboxStaged().concat(`${clean.sha256}:${clean.revision}`).slice(-16);
     save();
     report("restart-required", clean.version);
     return true;
@@ -719,7 +722,7 @@ function createRebornUpdater(io, embedded) {
       try {
         const local = io.readJSON("inboxManifest", 32768);
         if (local && wanted(local)) {
-          if (state.inboxStaged === `${local.sha256}:${local.revision}`)
+          if (inboxStaged().includes(`${local.sha256}:${local.revision}`))
             report("local-update-already-staged", "Give the inbox test a new revision to run it again");
           else stage(local, io.readInbox(LIMIT), true);
         }
@@ -742,7 +745,9 @@ function createRebornUpdater(io, embedded) {
           readCore(clean);
           selected = clean;
           // Any fallback to previous is also a trial, committed only by ready().
-          trial = !state.active || selected.sha256 !== state.active.sha256 || selected.revision !== state.active.revision;
+          // A release of the same file as the running test is a new entry too.
+          trial = !state.active || selected.sha256 !== state.active.sha256 || selected.revision !== state.active.revision ||
+            (selected.signedFor === "inbox") !== (state.active.signedFor === "inbox");
           break;
         } catch (error) {
           // A pending patch that cannot be read is dropped either way, so the

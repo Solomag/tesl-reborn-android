@@ -221,7 +221,7 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
  assert.equal(f.disk.state.pending.revision,6,'a release below the inbox test still installs');
  // The test stays in the inbox: each later release keeps running, the old
  // test never comes back.
- f.disk.state.inboxStaged=`${inbox9.sha256}:9`;
+ f.disk.state.inboxStaged=[`${inbox9.sha256}:9`];
  for(const r of [6,7,8]){
   for(let i=0;i<2;i++){const v=f.launch();v.ready();
    v.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(r),url:`https://updates.example/${r}/hook.js`}):code(r)));}
@@ -271,6 +271,34 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
  f.launch();const u=f.launch();u.ready();assert.equal(f.disk.state.active.revision,9);assert.equal(f.disk.state.previous.revision,7);
  let asked=0;u.check((asking,cb)=>{asked++;cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(7),url:'https://updates.example/7/hook.js'}):code(7));});
  assert.equal(asked,1);assert.equal(f.disk.state.pending,null);
+}
+{
+ // The same build published as a release after its inbox test commits as a
+ // release; an earlier inbox file put back is not staged again.
+ const f=fixture({config:{allowLocalUpdates:true,feedUrl:'https://updates.example/manifest.json'}});
+ f.disk.cores[sha(code(6))]=code(6);
+ f.disk.state={schema:1,active:meta(6),previous:null,pending:null,booting:null,rejected:[]};
+ const testA=sign({...unsignedMeta(7),signedFor:'inbox'}),testB=sign({...unsignedMeta(8),signedFor:'inbox'});
+ f.disk.inboxManifest=testA;f.disk.inbox=code(7);f.launch();const u=f.launch();u.ready();
+ u.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(7),url:'https://updates.example/7/hook.js'}):code(7)));
+ assert.equal(f.disk.state.pending.revision,7);
+ f.launch().ready();assert.equal(f.disk.state.active.signedFor,undefined,'release 7 committed');assert.equal(f.disk.state.pending,null);
+ f.disk.inboxManifest=testB;f.disk.inbox=code(8);f.launch();f.launch().ready();assert.equal(f.loaded.at(-1),code(8));
+ f.disk.inboxManifest=null;const w=f.launch();w.ready();
+ w.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(9),url:'https://updates.example/9/hook.js'}):code(9)));
+ f.launch().ready();assert.equal(f.loaded.at(-1),code(9));
+}
+{
+ // Tests 20 and 21 ran, release 10 came after: neither old test file is
+ // staged again when put back (another app could on Android 8-10).
+ const f=fixture({config:{allowLocalUpdates:true,feedUrl:'https://updates.example/manifest.json'}});
+ const tests=[20,21].map(r=>sign({...unsignedMeta(r),signedFor:'inbox'}));
+ for(const [i,t] of tests.entries()){f.disk.inboxManifest=t;f.disk.inbox=code(20+i);f.launch();f.launch().ready();}
+ f.disk.inboxManifest=null;const u=f.launch();u.ready();
+ u.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(10),url:'https://updates.example/10/hook.js'}):code(10)));
+ f.launch().ready();assert.equal(f.loaded.at(-1),code(10));
+ for(const [i,t] of tests.entries()){f.disk.inboxManifest=t;f.disk.inbox=code(20+i);f.launch();
+  assert.equal(f.disk.state.pending,null,`test ${20+i} not staged again`);assert.equal(f.loaded.at(-1),code(10));}
 }
 {
  // A release that failed to read once and fell back to previous comes again.
