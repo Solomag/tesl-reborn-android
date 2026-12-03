@@ -743,6 +743,8 @@
     let nextPoll = 0, queued = false;
     hookAttach(cls(img, "SparkleServices.ServicesManager").method("Update", 0).virtualAddress, {
       onLeave() {
+        // Every frame, for the new patch's health watch (hook/31).
+        globalThis.__teslFrameHookAt = Date.now();
         if (queued || Date.now() < nextPoll) return;
         queued = true; nextPoll = Date.now() + 250;
         schedule(0, () => {
@@ -751,6 +753,7 @@
         }, "banner tick");
       }
     });
+    globalThis.__teslFrameHookInstalled = true;
     // A patch can need a newer APK (setup screens, the Java side of the game).
     // The APK records its level at every start; an older one gets a notice.
     schedule(8000, () => {

@@ -54,6 +54,21 @@
     config.feedUrl = MAIN_TEST_FEED;
     return io.write(JSON.stringify(config)) ? "migrated" : "write-failed";
   }
+  // One second of the new patch's health watch: "accept" (ready()),
+  // "accept-unchecked" or "wait". Frames for 15 s without a 3 s gap accept
+  // it. Without frame reports for a minute it is accepted only when the
+  // frame hook never got installed (that hook failed, not the game); with
+  // the hook in place and no frame Unity's loop is stuck (the A25 hang), and
+  // the loader's three-start rollback must stay possible.
+  function patchHealth(s: { started: number, healthySince: number, lastFrame: number, frameHook: boolean }, now: number): string {
+    if (!s.lastFrame) {
+      if (!s.frameHook && now - s.started > 60000) return "accept-unchecked";
+      s.healthySince = 0; return "wait";
+    }
+    if (now - s.lastFrame > 3000) { s.healthySince = 0; return "wait"; }
+    if (!s.healthySince) s.healthySince = now;
+    return now - s.healthySince >= 15000 ? "accept" : "wait";
+  }
   // END android-ui: channel-migration
 
   section("Reborn Android updater and diagnostics", () => {
@@ -79,20 +94,14 @@
       // starts the count again.
       // Without any frame report at all after a minute the frame hook itself
       // is what failed, not the game: the patch is accepted then.
-      let healthySince = 0;
-      const watchStarted = Date.now();
+      const health = { started: Date.now(), healthySince: 0, lastFrame: 0, frameHook: false };
       const healthWatch = setInterval(() => {
-        const lastFrame = Number(globalThis.__teslLastFrameAt || 0), now = Date.now();
-        if (!lastFrame && now - watchStarted > 60000) {
-          clearInterval(healthWatch);
-          log("updater: no frame reports; patch accepted without the frame check");
-          try { updater.ready(); } catch (error) { log(`updater: ready failed: ${error}`); }
-          return;
-        }
-        if (!lastFrame || now - lastFrame > 3000) { healthySince = 0; return; }
-        if (!healthySince) healthySince = now;
-        if (now - healthySince < 15000) return;
+        health.lastFrame = Math.max(Number(globalThis.__teslLastFrameAt || 0), Number(globalThis.__teslFrameHookAt || 0));
+        health.frameHook = globalThis.__teslFrameHookInstalled === true;
+        const step = patchHealth(health, Date.now());
+        if (step === "wait") return;
         clearInterval(healthWatch);
+        if (step === "accept-unchecked") log("updater: no frame reports; patch accepted without the frame check");
         try { updater.ready(); } catch (error) { log(`updater: ready failed: ${error}`); }
       }, 1000);
       try { installUpdateNotices(updater); }
