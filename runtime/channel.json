@@ -3,5 +3,10 @@
   "channels": {
     "stable": "https://raw.githubusercontent.com/Solomag/tesl-reborn-android/main/updates/stable/manifest.json",
     "test": "https://raw.githubusercontent.com/Solomag/tesl-reborn-android/android-ui-and-update-loader/updates/test/manifest.json"
-  }
+  },
+  "publicKey": "c631c544a732f6e635fb3896468d89b3e41e1b41edf62a63c5038ecbd36c1302",
+  "allowedFeeds": [
+    "https://raw.githubusercontent.com/Solomag/tesl-reborn-android/",
+    "https://raw.githubusercontent.com/ssorgatem/tesl-reborn-android/"
+  ]
 }

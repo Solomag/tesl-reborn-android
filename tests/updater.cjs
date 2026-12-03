@@ -6,11 +6,22 @@ const engine = fs.readFileSync('runtime/update-engine.js', 'utf8');
 const sha = code => crypto.createHash('sha256').update(code).digest('hex');
 const header = '// TESL-REBORN-ANDROID-CORE v1\n';
 const code = revision => header + `globalThis.loadedRevision = ${revision};`;
-function meta(revision, text = code(revision)) {
+// The fixed test key of tests/test_publish_and_apk.py (seed 1..32) and the
+// real ed25519 code the loader uses (hook/05, put before it by build-hook).
+const nacl={};vm.createContext(nacl);vm.runInContext(fs.readFileSync('hook/05-tweetnacl-verify.ts','utf8'),nacl);
+const NaclBytes=vm.runInContext('Uint8Array',nacl);
+const naclVerify=(m,s,k)=>nacl.tweetnaclVerify(NaclBytes.from(m),NaclBytes.from(s),NaclBytes.from(k));
+const signingKey=crypto.createPrivateKey({key:Buffer.concat([Buffer.from('302e020100300506032b657004220420','hex'),Buffer.from(Array.from({length:32},(_,i)=>i+1))]),format:'der',type:'pkcs8'});
+const publicKey='79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664';
+const signedText=m=>['tesl-reborn-core-v1',m.format,m.loaderApi,m.gameVersionCode,m.abi,m.revision,m.version,m.bytes,m.sha256].join('\n');
+const sign=m=>({...m,signature:crypto.sign(null,Buffer.from(signedText(m)),signingKey).toString('hex')});
+function unsignedMeta(revision, text = code(revision)) {
  return { schema:1, format:'tesl-reborn-hook-v1', loaderApi:1, gameVersionCode:11009, abi:'arm64-v8a',
  revision, version:`test-${revision}`, bytes:Buffer.byteLength(text), sha256:sha(text) };
 }
-const embedded = {meta:meta(5), code:code(5)};
+const meta=(revision, text)=>sign(unsignedMeta(revision, text));
+const allowedFeeds=['https://updates.example/'];
+const embedded = {meta:meta(5), code:code(5), publicKey, allowedFeeds};
 function fixture(options = {}) {
  const disk={cores:{},state:null,config:options.config||{},inboxManifest:null,inbox:null};
  const events=[]; let loaded=[], shouldFail=false;
@@ -21,6 +32,7 @@ function fixture(options = {}) {
    readCore:h=>{ if(!disk.cores[h])throw Error('not found');return disk.cores[h]; },
    writeCore:(h,c)=>{disk.cores[h]=c;}, readInbox:()=>disk.inbox,
    sha256:sha,byteLength:x=>Buffer.byteLength(x),log:x=>events.push(x),
+   verifySignature:naclVerify,
    evaluate:source=>{ loaded.push(source);if(shouldFail)throw Error('simulated partial hook installation'); }
   };
   const c={};vm.createContext(c);vm.runInContext(engine,c);
@@ -122,7 +134,7 @@ console.log(`PASS: ${scenarios} update lifecycle, rollback, integrity, offline a
 {
  const disk={};const context={};vm.createContext(context);vm.runInContext(engine,context);
  const u=context.createRebornUpdater({readJSON:()=>null,writeJSON:()=>{},log:()=>{},byteLength:s=>Buffer.byteLength(s),
-  sha256:sha,evaluate:()=>{},writeCore:(h,c)=>disk[h]=c,readCore:h=>disk[h]},
+  sha256:sha,verifySignature:naclVerify,evaluate:()=>{},writeCore:(h,c)=>disk[h]=c,readCore:h=>disk[h]},
   {...embedded,feedUrl:'https://updates.example/manifest.json'});
  u.boot();u.ready();let requests=0;
  u.check((url,cb)=>{requests++;cb(200,JSON.stringify({...meta(6),url:'https://updates.example/6/hook.js'}));});
@@ -131,7 +143,7 @@ console.log(`PASS: ${scenarios} update lifecycle, rollback, integrity, offline a
 console.log('PASS: APK upgrade revision floor and embedded HTTPS feed');
 {
  const f=fixture();let u=f.launch();u.stage(meta(6),code(6));u=f.launch();u.ready();
- const newer={...meta(6),revision:7,version:'test-7-identical-core'};
+ const newer=sign({...unsignedMeta(6),revision:7,version:'test-7-identical-core'});
  assert(u.stage(newer,code(6)));u=f.launch();u.ready();
  assert.equal(f.disk.state.active.revision,7,'a manifest-only release must commit its new revision');
  assert.equal(f.disk.state.pending,null);
@@ -149,3 +161,52 @@ console.log('PASS: higher revision with unchanged payload commits and clears pen
  assert(f.disk.state.rejected.includes(meta(6).sha256),'a mismatching file is rejected');
 }
 console.log('PASS: unreadable cached patch kept, corrupted one rejected');
+{
+ // Release signatures: only manifests signed with the pinned key are staged.
+ const f=fixture();const u=f.launch();u.ready();
+ assert.throws(()=>u.stage(unsignedMeta(6),code(6)),/Unsigned/);
+ const forged={...unsignedMeta(6),signature:'00'.repeat(64)};
+ assert.throws(()=>u.stage(forged,code(6)),/signature does not match/);
+ const resigned={...meta(6),version:'test-6-other'};
+ assert.throws(()=>u.stage(resigned,code(6)),/signature does not match/,'a signed field changed after signing');
+ assert.equal(f.disk.state?.pending??null,null);assert.deepEqual(f.disk.state?.rejected??[],[]);
+ // The same text as tools/core_signing.py: its fixed-key signature checks
+ // out here, so the next error is the size of the (fake) payload.
+ const python={schema:1,format:'tesl-reborn-hook-v1',loaderApi:1,gameVersionCode:11009,abi:'arm64-v8a',revision:7,version:'test-7',bytes:10,sha256:'ab'.repeat(32),
+  signature:'dc5847d95dffeb0449c0071144030b9e3cbc270ac878f02d913b23ca750bcb45eb2a7da1fffeba8d077c740e0e72cbc86d101de71949e3e633565a577eb2e500'};
+ assert.throws(()=>u.stage(python,'0123456789'),/size, SHA-256/);
+ assert(u.stage(meta(6),code(6)));
+}
+{
+ // A pending patch staged by the launcher is checked at boot: unsigned (an
+ // older loader saved it) is dropped and may come again signed; a forged
+ // signature is rejected for good.
+ const f=fixture();f.launch().ready();
+ f.disk.cores[sha(code(6))]=code(6);f.disk.state={schema:1,active:null,previous:null,pending:unsignedMeta(6),booting:null,rejected:[]};f.launch();
+ assert.equal(f.loaded.at(-1),code(5));assert.equal(f.disk.state.pending,null);
+ assert(!f.disk.state.rejected.includes(sha(code(6))));
+ f.disk.state.pending={...unsignedMeta(6),signature:'11'.repeat(64)};f.launch();
+ assert.equal(f.loaded.at(-1),code(5));assert(f.disk.state.rejected.includes(sha(code(6))));
+}
+{
+ // An active patch an older loader accepted (no signature) keeps working
+ // after the APK update, so the revision floor does not strand the phone.
+ const f=fixture();f.disk.state={schema:1,active:unsignedMeta(8),previous:null,pending:null,booting:null,rejected:[]};
+ f.disk.cores[sha(code(8))]=code(8);f.launch();assert.equal(f.loaded.at(-1),code(8));
+}
+{
+ // Feeds and payloads only from this project's channels.
+ for(const [feed,url,ok] of [
+   ['https://updates.example/manifest.json','https://updates.example/6/hook.js',true],
+   ['https://evil.example/manifest.json','https://evil.example/6/hook.js',false],
+   ['https://updates.example.evil/manifest.json','https://updates.example.evil/6/hook.js',false],
+   ['https://updates.example/../x/manifest.json','https://updates.example/6/hook.js',false],
+   ['https://updates.example/%2e%2e/manifest.json','https://updates.example/6/hook.js',false],
+   ['https://updates.example/manifest.json','https://updates.example/a/../../hook.js',false]]) {
+  const f=fixture({config:{feedUrl:feed}});const u=f.launch();u.ready();const asked=[];
+  u.check((asking,cb)=>{asked.push(asking);cb(200,asking===feed?JSON.stringify({...meta(6),url}):code(6));});
+  assert.equal(f.disk.state?.pending?.revision===6,ok,`${feed} ${url}`);
+  if(!ok)assert(asked.length<2,'nothing downloaded from outside the channels');
+ }
+}
+console.log('PASS: signed manifests only, launcher-staged patches checked at boot, older active patch kept, feed allowlist');

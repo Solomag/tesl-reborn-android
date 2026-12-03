@@ -85,7 +85,7 @@ jobs:
       - name: Install dependencies
         run: |
           npm ci
-          python -m pip install -r builder/requirements.txt
+          python -m pip install -r builder/requirements.txt cryptography==45.0.5  # release-key tests (tools/core_signing.py)
       - name: Run tests
         run: npm test
       # The committed loader and core must be what hook/ builds to: a stale

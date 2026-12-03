@@ -8,9 +8,12 @@ package org.teslreborn.setup;
  *
  * 2: password managers fill the login form; the game can ask to be restarted
  *    (teslreborn://language?apply=1&restart=1) to apply a downloaded patch.
+ * 3: UnityLoopWatch revives a stuck Unity loop.
+ * 4: the loader accepts only patches signed with the release key, only from
+ *    this project's feeds; both channels move to Solomag/tesl-reborn-android.
  */
 final class ApkLevel {
-  static final int LEVEL = 3;
+  static final int LEVEL = 4;
 
   private ApkLevel() {}
 

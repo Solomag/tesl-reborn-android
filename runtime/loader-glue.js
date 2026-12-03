@@ -66,6 +66,8 @@
       writeCore: (hash, code) => write(`${root}/${hash}.js`, code),
       readInbox: limit => read(`${external}/tesl-reborn-inbox/hook.js`, limit),
       sha256: code => Checksum.compute("sha256", code),
+      // tweetnaclVerify: hook/05-tweetnacl-verify.ts, put before this file by tools/build-hook.mjs.
+      verifySignature: (message, signature, key) => tweetnaclVerify(message, signature, key),
       byteLength: text => encodeURIComponent(text).replace(/%[0-9a-f]{2}/gi, "x").length,
       evaluate: code => {
         evaluationStarted = true;

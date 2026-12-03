@@ -129,18 +129,32 @@ public class InstallerTest {
     PackInstaller.migrateDownloads(oldDownloads,newDownloads);
     if(new File(newDownloads,filename).length()!=3||new File(oldDownloads,filename).exists())throw new AssertionError("Partial download migration");
     File configRoot=new File(root,"updater-config");configRoot.mkdirs();
-    JSONObject cfg=UpdateConfig.ensure(configRoot,"https://raw.githubusercontent.com/owner/repo/main/manifest.json");
-    if(!cfg.optBoolean("enabled")||!cfg.optString("feedUrl").startsWith("https://raw."))throw new AssertionError("Missing update defaults");
+    String repo="https://raw.githubusercontent.com/Solomag/tesl-reborn-android/",legacy="https://raw.githubusercontent.com/ssorgatem/tesl-reborn-android/";
+    String stable=repo+"main/updates/stable/manifest.json",test=repo+"android-ui-and-update-loader/updates/test/manifest.json";
+    JSONObject cfg=UpdateConfig.ensure(configRoot,stable);
+    if(!cfg.optBoolean("enabled")||!cfg.optString("feedUrl").equals(stable))throw new AssertionError("Missing update defaults");
     cfg.put("feedUrl", "").put("enabled", false).put("safeMode", true);
     PackInstaller.writeJson(new File(configRoot,"tesl-reborn-updater.json"),cfg);
-    cfg=UpdateConfig.ensure(configRoot,"https://example.com/new.json");
-    if(cfg.optBoolean("enabled")||!cfg.optBoolean("safeMode")||!cfg.optString("feedUrl").equals("https://example.com/new.json"))throw new AssertionError("Migration lost explicit settings");
-    cfg.put("feedUrl","https://custom.example/feed.json");PackInstaller.writeJson(new File(configRoot,"tesl-reborn-updater.json"),cfg);
-    if(!UpdateConfig.ensure(configRoot,"https://example.com/new.json").optString("feedUrl").equals("https://custom.example/feed.json"))throw new AssertionError("Overrode custom channel");
+    cfg=UpdateConfig.ensure(configRoot,test);
+    if(cfg.optBoolean("enabled")||!cfg.optBoolean("safeMode")||!cfg.optString("feedUrl").equals(test))throw new AssertionError("Migration lost explicit settings");
+    cfg.put("feedUrl",stable);PackInstaller.writeJson(new File(configRoot,"tesl-reborn-updater.json"),cfg);
+    if(!UpdateConfig.ensure(configRoot,test).optString("feedUrl").equals(stable))throw new AssertionError("Overrode the chosen channel");
+    // Both channels move from the old owner's address; a feed outside the
+    // project goes back to the built-in one.
+    for(String channel:new String[]{"main/updates/stable/manifest.json","android-ui-and-update-loader/updates/test/manifest.json"}){
+      UpdateConfig.put(configRoot,"feedUrl",legacy+channel);
+      if(!UpdateConfig.ensure(configRoot,test).optString("feedUrl").equals(repo+channel))throw new AssertionError("Legacy feed kept: "+channel);
+    }
+    for(String foreign:new String[]{"https://custom.example/feed.json","https://raw.githubusercontent.com/Solomag/other/main/m.json",repo+"main/../../x/m.json",repo+"main/%2e%2e/m.json","https://raw.githubusercontent.com/Solomag/tesl-reborn-android.evil/m.json"}){
+      UpdateConfig.put(configRoot,"feedUrl",foreign);
+      if(!UpdateConfig.ensure(configRoot,test).optString("feedUrl").equals(test))throw new AssertionError("Foreign feed kept: "+foreign);
+    }
+    UpdateConfig.put(configRoot,"feedUrl","https://custom.example/feed.json");
+    if(!UpdateConfig.ensure(configRoot,"https://custom.example/default.json").optString("feedUrl").isEmpty())throw new AssertionError("Foreign default used");
     // Two settings changed one after the other through their own (stale) copies keep both.
-    UpdateConfig.put(configRoot,"feedUrl","https://example.com/test.json");UpdateConfig.put(configRoot,"enabled",true);
+    UpdateConfig.put(configRoot,"feedUrl",test);UpdateConfig.put(configRoot,"enabled",true);
     JSONObject both=UpdateConfig.ensure(configRoot,"");
-    if(!both.optBoolean("enabled")||!both.optString("feedUrl").equals("https://example.com/test.json")||!both.optBoolean("safeMode"))throw new AssertionError("A setting change undid another");
+    if(!both.optBoolean("enabled")||!both.optString("feedUrl").equals(test)||!both.optBoolean("safeMode"))throw new AssertionError("A setting change undid another");
     File invalidRoot=new File(root,"bad-feed");invalidRoot.mkdirs();
     if(!UpdateConfig.ensure(invalidRoot,"http://unsafe.example/feed.json").optString("feedUrl").isEmpty())throw new AssertionError("Accepted plaintext default");
     CornerTaps taps=new CornerTaps(); long at=1000;

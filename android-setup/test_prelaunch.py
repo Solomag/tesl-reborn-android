@@ -3,16 +3,35 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import hashlib
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+CODE = "// TESL-REBORN-ANDROID-CORE v1\nglobalThis.prelaunchLoaded = true; globalThis.TeslRebornUpdater.ready();\n"
+REPO = 'https://raw.githubusercontent.com/Solomag/tesl-reborn-android/test/'
+
+
+def signature(revision):
+    """The release signature of meta(revision) with the fixed test key of
+    tests/test_publish_and_apk.py; the JS loader checks it after staging."""
+    sys.path.insert(0, str(ROOT / 'tools'))
+    import core_signing
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    meta = dict(format='tesl-reborn-hook-v1', loaderApi=1, gameVersionCode=11009, abi='arm64-v8a',
+                revision=revision, version=f'test-{revision}', bytes=len(CODE.encode()),
+                sha256=hashlib.sha256(CODE.encode()).hexdigest())
+    key = Ed25519PrivateKey.from_private_bytes(bytes(range(1, 33)))
+    return key.sign(core_signing.signed_text(meta)).hex()
+
 HARNESS = r'''package org.teslreborn.setup;
 import java.io.*;import java.nio.charset.*;import java.security.*;import org.json.*;
 public class PrelaunchTest {
  static final String CODE="// TESL-REBORN-ANDROID-CORE v1\nglobalThis.prelaunchLoaded = true; globalThis.TeslRebornUpdater.ready();\n";
  static JSONObject meta(int revision)throws Exception{return new JSONObject().put("schema",1).put("format","tesl-reborn-hook-v1").put("loaderApi",1).put("gameVersionCode",11009).put("abi","arm64-v8a").put("revision",revision).put("version","test-"+revision).put("bytes",CODE.getBytes("UTF-8").length).put("sha256",PackInstaller.hex(MessageDigest.getInstance("SHA-256").digest(CODE.getBytes("UTF-8"))));}
- static JSONObject config()throws Exception{return new JSONObject().put("feedUrl","https://example.test/manifest.json");}
- static JSONObject manifest()throws Exception{return meta(51).put("url","https://example.test/core.js");}
+ static final String REPO="__REPO__";
+ static JSONObject config()throws Exception{return new JSONObject().put("feedUrl",REPO+"manifest.json");}
+ static JSONObject manifest()throws Exception{return meta(51).put("signature","__SIGNATURE__").put("url",REPO+"core.js");}
  static PrelaunchUpdater.Transport transport(JSONObject manifest,byte[] code){return(url,limit,cancel)->url.endsWith("manifest.json")?manifest.toString().getBytes("UTF-8"):code;}
  static File dir(File root,String name){File file=new File(root,name);file.mkdirs();return file;}
  static File state(File root){return new File(root,"tesl-reborn-updater/state.json");}
@@ -58,6 +77,12 @@ public class PrelaunchTest {
   if(m.size()!=3||!m.get(0).equals("https://cdn.jsdelivr.net/gh/Solomag/tesl-reborn-android@android-ui-and-update-loader/updates/test/core-315.js"))throw new AssertionError("Mirror URL "+m);
   for(String value:new String[]{"https://example.test/a.json","https://raw.githubusercontent.com/a/b/c/../d.json","https://raw.githubusercontent.com.evil.test/a/b/c/d.json","https://raw.githubusercontent.com/a/b/c"})
    if(!PrelaunchUpdater.mirrors(value).isEmpty())throw new AssertionError("Mirrored "+value);
+  // Unsigned manifests are not offered; feeds outside the project are not read.
+  JSONObject unsigned=manifest();unsigned.remove("signature");
+  if(!PrelaunchUpdater.offer(dir(root,"unsigned"),config(),meta(49),transport(unsigned,code),new PrelaunchUpdater.Cancellation()).status.equals("unsigned"))throw new AssertionError("Unsigned manifest offered");
+  JSONObject foreign=new JSONObject().put("feedUrl","https://example.test/manifest.json");
+  if(!PrelaunchUpdater.check(dir(root,"foreign"),foreign,meta(49),(u,l,c)->{throw new AssertionError("Foreign feed fetched");},new PrelaunchUpdater.Cancellation(),s->{}).equals("feed-not-allowed"))throw new AssertionError("Foreign feed read");
+  JSONObject bad=manifest().put("signature","xyz");reject(()->PrelaunchUpdater.check(dir(root,"badsig"),config(),meta(49),transport(bad,code),new PrelaunchUpdater.Cancellation(),s->{}));
   PackInstaller.writeJson(new File(root,"embedded.json"),meta(49));
   try(FileOutputStream out=new FileOutputStream(new File(root,"embedded.js"))){out.write(code);}
   System.out.println("PASS JVM prelaunch: staging, hashes, HTTPS/origin, schema, cancellation, disabled/safe mode, live-process guard, rollback and revision floors");
@@ -72,11 +97,11 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         source = root / 'PrelaunchTest.java'
-        source.write_text(HARNESS)
+        source.write_text(HARNESS.replace('__SIGNATURE__', signature(51)).replace('__REPO__', REPO))
         classes = root / 'classes'
         classes.mkdir()
         package = ROOT / 'android-setup/src/org/teslreborn/setup'
-        subprocess.run([java,'-m','jdk.compiler/com.sun.tools.javac.Main','--release','8','-cp',str(jar),'-d',str(classes),str(package/'PackInstaller.java'),str(package/'PrelaunchUpdater.java'),str(source)],check=True)
+        subprocess.run([java,'-m','jdk.compiler/com.sun.tools.javac.Main','--release','8','-cp',str(jar),'-d',str(classes),str(package/'PackInstaller.java'),str(package/'PrelaunchUpdater.java'),str(package/'UpdateConfig.java'),str(source)],check=True)
         fixture = root / 'phone'
         subprocess.run([java,'-cp',os.pathsep.join(map(str,[classes,jar])),'org.teslreborn.setup.PrelaunchTest',str(fixture)],check=True)
         subprocess.run(['node',str(ROOT/'tests/prelaunch-loader.cjs'),str(fixture)],cwd=ROOT,check=True)

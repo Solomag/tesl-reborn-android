@@ -37,6 +37,26 @@ python tools/publish_hook.py --revision N --version android-N-… --channel test
 Bump `revision` and `version` in `runtime/manifest.json` before `npm run build`.
 Commit and push to `android-ui-and-update-loader`.
 
+### Release key
+
+From APK level 4 the loader stages only manifests signed with the release
+key whose public half `runtime/channel.json` pins (`publicKey`), and reads
+feeds and payloads only under `allowedFeeds` (this repository; the old
+`ssorgatem/…` address for phones not yet moved). `publish_hook.py` signs with
+the private key from `TESL_CORE_SIGNING_KEY` or
+`~/.tesl-reborn/core-signing-ed25519.pem` and refuses any other key.
+
+- Keep an offline backup of the private key. Without it no phone accepts a
+  new patch until a new APK with a new public key is installed.
+- Whoever has it can ship code to every phone: never commit it, never put it
+  in CI or in a chat.
+- A local inbox test (`tesl-reborn-inbox/manifest.json`) needs a signed
+  manifest too: `python tools/core_signing.py sign path/to/manifest.json`.
+- `python tools/core_signing.py public` prints the pinned key for checking;
+  `keygen` makes a new one (only for a planned key change, with a new APK).
+
+Older loaders (APK level 3 and below) ignore the signature and keep working.
+
 ## Versions
 
 People see one version: **v<APK level>.<revision>** for a patch (v2.288),
@@ -92,8 +112,10 @@ On 26.11.2026 ssorgatem handed the repository over and it is
 addresses (raw and jsDelivr), so installed phones keep working. The hook's
 `channel-migration` section rewrites the `ssorgatem/…` test feed to
 `Solomag/…` once (`updater: channel migration migrated …` in the log); the
-stable feed is left alone, since an APK from before the move would show it as
-Test in its settings. A Builder from before the move cannot update itself (it
+stable feed is left alone there, since an APK from before the move would show
+it as Test in its settings. An APK of level 4 moves both channels itself on
+every start (`UpdateConfig.ensure`) and puts any feed outside the project back
+to its built-in one. A Builder from before the move cannot update itself (it
 expects `ssorgatem/…` download links and GitHub now gives `Solomag/…`): it is
 downloaded again once.
 

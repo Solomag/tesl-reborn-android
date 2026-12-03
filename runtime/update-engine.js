@@ -32,17 +32,50 @@ function createRebornUpdater(io, embedded) {
   // Only what proves the file or manifest wrong rejects a hash for good; a
   // read that failed (storage busy, removed) does not.
   function integrityError(message) { const error = Error(message); error.integrity = true; return error; }
+  // Only feeds of this project: a feed URL in the shared external storage
+  // can be rewritten by other apps on Android 8-10.
+  function allowedUrl(url) {
+    const prefixes = Array.isArray(embedded.allowedFeeds) ? embedded.allowedFeeds : [];
+    return typeof url === "string" && !/\/\.{1,2}(?:\/|$)|%/.test(url) &&
+      prefixes.some(prefix => typeof prefix === "string" && prefix.endsWith("/") && url.startsWith(prefix));
+  }
+  // What the release key signs (tools/core_signing.py builds the same text).
+  function signedText(meta) {
+    return ["tesl-reborn-core-v1", meta.format, meta.loaderApi, meta.gameVersionCode, meta.abi,
+      meta.revision, meta.version, meta.bytes, meta.sha256].join("\n");
+  }
+  function bytes(hex) {
+    const out = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
+  }
+  // A manifest without a signature (one an older loader saved) is not proof
+  // that its file is bad: it is dropped, and the signed copy from the feed
+  // can come again. A wrong signature is.
+  function checkSignature(clean) {
+    if (typeof embedded.publicKey !== "string" || !/^[a-f0-9]{64}$/.test(embedded.publicKey))
+      throw Error("No release key in this APK");
+    if (!clean.signature) throw Error("Unsigned release manifest");
+    const text = signedText(clean), message = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) message[i] = text.charCodeAt(i) & 0xff;
+    if (!io.verifySignature(message, bytes(clean.signature), bytes(embedded.publicKey)))
+      throw integrityError("Release manifest signature does not match");
+  }
   function validate(meta) {
     if (!meta || meta.schema !== 1 || meta.format !== "tesl-reborn-hook-v1" ||
         meta.loaderApi !== 1 || meta.gameVersionCode !== 11009 || meta.abi !== "arm64-v8a" ||
         !Number.isSafeInteger(meta.revision) || meta.revision < 1 ||
         typeof meta.version !== "string" || !/^[a-z0-9._+-]{1,80}$/i.test(meta.version) ||
         !Number.isSafeInteger(meta.bytes) || meta.bytes < 1 || meta.bytes > LIMIT ||
-        typeof meta.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(meta.sha256))
+        typeof meta.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(meta.sha256) ||
+        meta.signature !== undefined && meta.signature !== null &&
+          (typeof meta.signature !== "string" || !/^[a-f0-9]{128}$/.test(meta.signature)))
       throw integrityError("Incompatible or invalid Android release manifest");
-    return { schema: 1, format: meta.format, loaderApi: 1, gameVersionCode: 11009,
+    const clean = { schema: 1, format: meta.format, loaderApi: 1, gameVersionCode: 11009,
       abi: "arm64-v8a", revision: meta.revision, version: meta.version,
       bytes: meta.bytes, sha256: meta.sha256 };
+    if (meta.signature) clean.signature = meta.signature;
+    return clean;
   }
   function verify(meta, code) {
     validate(meta);
@@ -72,6 +105,7 @@ function createRebornUpdater(io, embedded) {
   function stage(meta, code) {
     const clean = validate(meta);
     if (!wanted(clean)) return false;
+    checkSignature(clean);
     verify(clean, code);
     // Store immutable content first, then atomically publish the state pointer.
     io.writeCore(clean.sha256, code);
@@ -109,6 +143,9 @@ function createRebornUpdater(io, embedded) {
           const clean = validate(candidate);
           if (clean.revision < embedded.meta.revision) continue;
           if (state.rejected.includes(clean.sha256)) continue;
+          // The launcher (PrelaunchUpdater) stages without checking the
+          // signature; active and previous were pending once and checked then.
+          if (candidate === state.pending) checkSignature(clean);
           readCore(clean);
           selected = clean;
           // Any fallback to previous is also a trial, committed only by ready().
@@ -171,7 +208,10 @@ function createRebornUpdater(io, embedded) {
     checked = true;
     if (!config.feedUrl) { report("no-feed", "HTTPS update channel has not been configured"); return; }
     let origin;
-    try { origin = httpsOrigin(config.feedUrl); }
+    try {
+      origin = httpsOrigin(config.feedUrl);
+      if (!allowedUrl(config.feedUrl)) throw Error("Update feed is not one of this project's channels");
+    }
     catch (error) { report("update-error", String(error)); return; }
     busy = true;
     report("checking");
@@ -182,7 +222,8 @@ function createRebornUpdater(io, embedded) {
           const manifest = JSON.parse(text);
           validate(manifest);
           if (!wanted(manifest)) { busy = false; report("up-to-date"); return; }
-          if (httpsOrigin(manifest.url) !== origin) throw Error("Hook and manifest must have the same HTTPS origin");
+          if (httpsOrigin(manifest.url) !== origin || !allowedUrl(manifest.url))
+            throw Error("Hook and manifest must come from the same project channel");
           get(manifest.url, (codeStatus, code) => {
             try {
               if (codeStatus !== 200) throw Error(`Hook HTTP ${codeStatus}`);

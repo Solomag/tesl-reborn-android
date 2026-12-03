@@ -110,6 +110,14 @@ public final class PrelaunchUpdater {
         || !m.getString("sha256").matches("[a-f0-9]{64}")) throw new IOException("Incompatible update manifest");
     JSONObject clean = new JSONObject();
     for (String k : new String[]{"schema","format","loaderApi","gameVersionCode","abi","revision","version","bytes","sha256"}) clean.put(k,m.get(k));
+    // The ed25519 signature is checked by the loader (update-engine.js) before
+    // a staged patch runs; here only its form, so it travels with the patch.
+    Object signature = m.opt("signature");
+    if (signature != null && signature != JSONObject.NULL) {
+      if (!(signature instanceof String) || !((String) signature).matches("[a-f0-9]{128}"))
+        throw new IOException("Invalid manifest signature");
+      clean.put("signature", signature);
+    }
     return clean;
   }
   static JSONObject read(File file, int limit) throws Exception {
@@ -147,6 +155,7 @@ public final class PrelaunchUpdater {
     if (!config.optBoolean("enabled",true) || config.optBoolean("safeMode",false)) return new Offer("disabled",null,null);
     String feed=config.optString("feedUrl",""); if(feed.isEmpty())return new Offer("no-feed",null,null);
     String host=origin(feed);
+    if(!UpdateConfig.allowed(feed))return new Offer("feed-not-allowed",null,null);
     JSONObject base=validate(embedded);
     JSONObject state=state(new File(privateFiles,"tesl-reborn-updater"));
     if(!state.isNull("booting"))return new Offer("recovery-first",null,null); // Let API 1 reject the previous failed trial first.
@@ -156,7 +165,8 @@ public final class PrelaunchUpdater {
     if(integer(clean,"revision")<=floor)return new Offer("up-to-date",clean,null);
     JSONArray rejected=state.getJSONArray("rejected");String hash=clean.getString("sha256");
     for(int i=0;i<rejected.length();i++)if(hash.equals(rejected.optString(i)))return new Offer("rejected",clean,null);
-    String url=remote.getString("url");if(!host.equals(origin(url)))throw new IOException("Update payload origin differs");
+    if(!clean.has("signature"))return new Offer("unsigned",clean,null);
+    String url=remote.getString("url");if(!host.equals(origin(url))||!UpdateConfig.allowed(url))throw new IOException("Update payload is outside the update channel");
     return new Offer("newer",clean,url);
   }
   public static String check(File privateFiles, JSONObject config, JSONObject embedded,

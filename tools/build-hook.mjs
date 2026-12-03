@@ -18,9 +18,16 @@ const meta = { ...old, sourceSha256: createHash('sha256').update(source).digest(
 writeFileSync('runtime/core.js', core);
 writeFileSync('runtime/manifest.json', JSON.stringify(meta, null, 2) + '\n');
 const glue = readFileSync('runtime/loader-glue.js', 'utf8');
-const { feedUrl } = JSON.parse(readFileSync('runtime/channel.json', 'utf8'));
+const { feedUrl, publicKey, allowedFeeds } = JSON.parse(readFileSync('runtime/channel.json', 'utf8'));
 if (typeof feedUrl !== 'string' || feedUrl && !/^https:\/\/[a-z0-9.-]+\/[^\s?#\\]*$/i.test(feedUrl)) throw Error('Invalid HTTPS channel URL');
+if (typeof publicKey !== 'string' || !/^[a-f0-9]{64}$/.test(publicKey)) throw Error('channel.json needs the release publicKey (tools/core_signing.py public)');
+if (!Array.isArray(allowedFeeds) || !allowedFeeds.length ||
+    !allowedFeeds.every(p => typeof p === 'string' && /^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9._~/-]+\/$/.test(p)) ||
+    feedUrl && !allowedFeeds.some(p => feedUrl.startsWith(p))) throw Error('channel.json allowedFeeds must cover feedUrl');
 if (glue.split('__EMBEDDED_RELEASE__').length !== 2) throw Error('Invalid loader template');
-const loader = readFileSync('runtime/update-engine.js', 'utf8') + '\n' + glue.replace('__EMBEDDED_RELEASE__', JSON.stringify({ meta, code: core, feedUrl }));
+// The loader checks release signatures with the same ed25519 code as the core.
+const nacl = transformSync(readFileSync('hook/05-tweetnacl-verify.ts', 'utf8'), { loader: 'ts', target: 'es2020', legalComments: 'inline' }).code;
+const loader = nacl + '\n' + readFileSync('runtime/update-engine.js', 'utf8') + '\n' +
+  glue.replace('__EMBEDDED_RELEASE__', JSON.stringify({ meta, code: core, feedUrl, publicKey, allowedFeeds }));
 writeFileSync('hook.js', loader);
 console.log(`Built core (${meta.bytes} bytes) and APK loader (${Buffer.byteLength(loader)} bytes); revision ${meta.revision}`);

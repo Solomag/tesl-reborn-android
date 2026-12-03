@@ -7,11 +7,12 @@ import re
 from urllib.parse import urlsplit
 
 from make_release import release_metadata
+import core_signing
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def prepare(code, revision, version, base_url, channel, output):
+def prepare(code, revision, version, base_url, channel, output, key=None):
     url = urlsplit(base_url)
     if (url.scheme != 'https' or not url.hostname or url.username or url.password or
             url.query or url.fragment or not re.fullmatch(r'[A-Za-z0-9._~/-]*', url.path) or
@@ -22,6 +23,8 @@ def prepare(code, revision, version, base_url, channel, output):
     meta = release_metadata(code, revision, version)
     relative = f'payloads/{meta["sha256"]}.js'
     meta['url'] = base_url.rstrip('/') + '/' + relative
+    # The APK loader accepts only manifests signed with the pinned key.
+    meta = core_signing.sign(meta, key or core_signing.load_key())
     manifest = output / channel / 'manifest.json'
     replaced = set()
     if manifest.exists():

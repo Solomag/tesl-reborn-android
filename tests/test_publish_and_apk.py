@@ -11,6 +11,42 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from apk_tools import HOOK_ENTRY, repack, verify_classic_zip
 from publish_hook import prepare
+import core_signing
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+# A fixed test key (seed 1..32): Ed25519 is deterministic, so tests/updater.cjs
+# checks the very same signature against the loader's signedText().
+TEST_KEY = Ed25519PrivateKey.from_private_bytes(bytes(range(1, 33)))
+SIGNED_META = dict(schema=1, format='tesl-reborn-hook-v1', loaderApi=1, gameVersionCode=11009,
+                   abi='arm64-v8a', revision=7, version='test-7', bytes=10, sha256='ab' * 32)
+SIGNATURE = ('dc5847d95dffeb0449c0071144030b9e3cbc270ac878f02d913b23ca750bcb45eb2a7da1fffeba8d077c740e0e72cbc86d101de71949e3e633565a577eb2e500')
+
+
+def setUpModule():
+    global _pinned, _load
+    _pinned, _load = core_signing.pinned_key, core_signing.load_key
+    core_signing.pinned_key = lambda: core_signing.public_hex(TEST_KEY)
+    core_signing.load_key = lambda path=None: TEST_KEY
+
+
+def tearDownModule():
+    core_signing.pinned_key, core_signing.load_key = _pinned, _load
+
+
+class SigningTest(unittest.TestCase):
+    def test_signature_matches_the_loader_fixture(self):
+        self.assertEqual(core_signing.sign(SIGNED_META, TEST_KEY)['signature'], SIGNATURE)
+
+    def test_published_manifest_is_signed(self):
+        code = '// TESL-REBORN-ANDROID-CORE v1\nglobalThis.TeslRebornUpdater.ready();'
+        with tempfile.TemporaryDirectory() as tmp:
+            meta = json.loads(prepare(code, 3, 't3', 'https://example.com/u', 'test', Path(tmp)).read_text())
+        signature = bytes.fromhex(meta.pop('signature'))
+        TEST_KEY.public_key().verify(signature, core_signing.signed_text(meta))
+
+    def test_refuses_a_key_the_apk_does_not_pin(self):
+        with self.assertRaises(SystemExit):
+            core_signing.sign(SIGNED_META, Ed25519PrivateKey.generate())
 
 
 class PublishedBuildTest(unittest.TestCase):
