@@ -411,8 +411,7 @@ public class ResourceActivity extends Activity {
     group.setOnCheckedChangeListener(
         (g, id) -> {
           try {
-            config.put("feedUrl", id == stableChoice.getId() ? stable : test);
-            PackInstaller.writeJson(new File(root, "tesl-reborn-updater.json"), config);
+            UpdateConfig.put(root, "feedUrl", id == stableChoice.getId() ? stable : test);
           } catch (Exception error) {
             message(error.toString());
           }
@@ -537,7 +536,7 @@ public class ResourceActivity extends Activity {
       updates.setOnCheckedChangeListener(
           (button, enabled) -> {
             try {
-              UpdateConfig.enabled(root, config, enabled);
+              UpdateConfig.put(root, "enabled", enabled);
             } catch (Exception error) {
               message(error.toString());
             }
@@ -835,7 +834,8 @@ public class ResourceActivity extends Activity {
   private void download() {
     if (busy) return;
     boolean all = true;
-    for (String code : CODES) if (!code.equals("system") && !installer.installed(code)) { all = false; break; }
+    // Chinese is the English pack plus a text overlay: check the pack it uses.
+    for (String code : CODES) if (!code.equals("system") && !installer.installed(packCode(code))) { all = false; break; }
     if (all) {
       new AlertDialog.Builder(this).setTitle(tr("All language packs are installed"))
         .setMessage(tr("All available languages are already on this phone. Connect to your PC only to check for newer packs or reinstall them."))
@@ -1077,6 +1077,9 @@ public class ResourceActivity extends Activity {
       refresh();
       return;
     }
+    // Recreated while the scanner was in front, on a path that launches the
+    // game without building this page: there is no field to fill in.
+    if (request == 10 && (connectionHint == null || download == null)) return;
     if (request == 10) {
       Intent link = new Intent(Intent.ACTION_VIEW, data.getData());
       applyLink(link);

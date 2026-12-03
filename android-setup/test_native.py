@@ -121,6 +121,10 @@ public class InstallerTest {
     if(cfg.optBoolean("enabled")||!cfg.optBoolean("safeMode")||!cfg.optString("feedUrl").equals("https://example.com/new.json"))throw new AssertionError("Migration lost explicit settings");
     cfg.put("feedUrl","https://custom.example/feed.json");PackInstaller.writeJson(new File(configRoot,"tesl-reborn-updater.json"),cfg);
     if(!UpdateConfig.ensure(configRoot,"https://example.com/new.json").optString("feedUrl").equals("https://custom.example/feed.json"))throw new AssertionError("Overrode custom channel");
+    // Two settings changed one after the other through their own (stale) copies keep both.
+    UpdateConfig.put(configRoot,"feedUrl","https://example.com/test.json");UpdateConfig.put(configRoot,"enabled",true);
+    JSONObject both=UpdateConfig.ensure(configRoot,"");
+    if(!both.optBoolean("enabled")||!both.optString("feedUrl").equals("https://example.com/test.json")||!both.optBoolean("safeMode"))throw new AssertionError("A setting change undid another");
     File invalidRoot=new File(root,"bad-feed");invalidRoot.mkdirs();
     if(!UpdateConfig.ensure(invalidRoot,"http://unsafe.example/feed.json").optString("feedUrl").isEmpty())throw new AssertionError("Accepted plaintext default");
     CornerTaps taps=new CornerTaps(); long at=1000;

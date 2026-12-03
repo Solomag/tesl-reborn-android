@@ -26,9 +26,21 @@ public final class UpdateConfig {
     return config;
   }
 
-  public static void enabled(File root, JSONObject config, boolean value) throws Exception {
-    config.put("enabled", value);
-    PackInstaller.writeJson(new File(root, "tesl-reborn-updater.json"), config);
+  /**
+   * Changes one setting in the file as it is now: the channel choice and the
+   * updates switch each held their own copy, and writing a whole stale copy
+   * undid the other one (and what the patch wrote meanwhile).
+   */
+  public static void put(File root, String key, Object value) throws Exception {
+    File file = new File(root, "tesl-reborn-updater.json");
+    JSONObject config;
+    try {
+      config = PackInstaller.json(file);
+    } catch (Exception missing) {
+      config = new JSONObject();
+    }
+    config.put(key, value);
+    PackInstaller.writeJson(file, config);
   }
 
   private static boolean validFeed(String value) {
