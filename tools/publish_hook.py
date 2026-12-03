@@ -83,6 +83,11 @@ def main():
         if (args.revision, args.version) != (built['revision'], built['version']):
             raise SystemExit(f"runtime/manifest.json is revision {built['revision']} {built['version']}: "
                              'bump it and run npm run build, or pass the same values')
+    # Level-4 APKs fetch payloads only under these prefixes; a signed
+    # manifest pointing elsewhere would look published and never install.
+    allowed = json.loads((ROOT / 'runtime/channel.json').read_text(encoding='utf-8'))['allowedFeeds']
+    if not any((args.base_url.rstrip('/') + '/').startswith(p) for p in allowed):
+        raise SystemExit(f'--base-url must lie under one of runtime/channel.json allowedFeeds: {allowed}')
     manifest = prepare(args.hook.read_bytes().decode('utf-8'), args.revision, args.version,
                        args.base_url, args.channel, args.out)
     print(f'CHANNEL_READY: {manifest}')

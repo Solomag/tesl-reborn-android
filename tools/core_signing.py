@@ -34,6 +34,14 @@ def signed_text(meta):
     """The same text as signedText() in runtime/update-engine.js."""
     if not re.fullmatch(r'[a-zA-Z0-9._+\-]{1,80}', str(meta.get('version', ''))):
         raise ValueError('Invalid release version')
+    # The loader signs JSON numbers as JavaScript prints them: plain integers
+    # only, or the signature would never match (10.0 is "10" there).
+    for k in ('loaderApi', 'gameVersionCode', 'revision', 'bytes'):
+        if type(meta.get(k)) is not int or meta[k] < 0:
+            raise ValueError(f'Manifest {k} must be a whole number')
+    if meta.get('format') != 'tesl-reborn-hook-v1' or meta.get('abi') != 'arm64-v8a' or \
+            not re.fullmatch(r'[a-f0-9]{64}', str(meta.get('sha256', ''))):
+        raise ValueError('Not a core manifest')
     kind = 'tesl-reborn-core-inbox-v1' if meta.get('signedFor') == 'inbox' else 'tesl-reborn-core-v1'
     return '\n'.join([kind] + [str(meta[k]) for k in FIELDS]).encode('ascii')
 

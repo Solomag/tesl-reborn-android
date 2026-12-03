@@ -54,6 +54,11 @@ class SigningTest(unittest.TestCase):
         # Re-signing a test manifest as a release drops the inbox mark.
         self.assertNotIn('signedFor', core_signing.sign(signed, TEST_KEY))
 
+    def test_refuses_numbers_the_loader_would_print_differently(self):
+        for key, value in (('bytes', 10.0), ('revision', '7'), ('revision', True)):
+            with self.assertRaises(ValueError):
+                core_signing.sign({**SIGNED_META, key: value}, TEST_KEY)
+
     def test_refuses_a_key_the_apk_does_not_pin(self):
         with self.assertRaises(SystemExit):
             core_signing.sign(SIGNED_META, Ed25519PrivateKey.generate())

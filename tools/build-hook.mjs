@@ -21,9 +21,12 @@ const glue = readFileSync('runtime/loader-glue.js', 'utf8');
 const { feedUrl, publicKey, allowedFeeds } = JSON.parse(readFileSync('runtime/channel.json', 'utf8'));
 if (typeof feedUrl !== 'string' || feedUrl && !/^https:\/\/[a-z0-9.-]+\/[^\s?#\\]*$/i.test(feedUrl)) throw Error('Invalid HTTPS channel URL');
 if (typeof publicKey !== 'string' || !/^[a-f0-9]{64}$/.test(publicKey)) throw Error('channel.json needs the release publicKey (tools/core_signing.py public)');
+// Each prefix names owner/repository/branch/updates/ (no dot segments or empty
+// ones): a shorter prefix would let the loader read any branch or repository.
+const channels = Object.values(JSON.parse(readFileSync('runtime/channel.json', 'utf8')).channels || {});
 if (!Array.isArray(allowedFeeds) || !allowedFeeds.length ||
-    !allowedFeeds.every(p => typeof p === 'string' && /^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9._~/-]+\/$/.test(p)) ||
-    feedUrl && !allowedFeeds.some(p => feedUrl.startsWith(p))) throw Error('channel.json allowedFeeds must cover feedUrl');
+    !allowedFeeds.every(p => typeof p === 'string' && /^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*\/updates\/$/.test(p) && !/\/\.{1,2}\//.test(p)) ||
+    ![feedUrl, ...channels].every(url => !url || allowedFeeds.some(p => url.startsWith(p)))) throw Error('channel.json allowedFeeds must be owner/repo/branch/updates/ prefixes covering feedUrl and every channel');
 if (glue.split('__EMBEDDED_RELEASE__').length !== 2) throw Error('Invalid loader template');
 // The loader checks release signatures with the same ed25519 code as the core.
 const nacl = transformSync(readFileSync('hook/05-tweetnacl-verify.ts', 'utf8'), { loader: 'ts', target: 'es2020', legalComments: 'inline' }).code;
