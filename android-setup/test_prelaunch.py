@@ -91,6 +91,9 @@ public class PrelaunchTest {
   // A local inbox test (active, kept with signedFor by the loader) does not hold back releases.
   File inboxActive=dir(root,"inboxactive");PackInstaller.writeJson(state(inboxActive),new JSONObject().put("schema",1).put("rejected",new JSONArray()).put("active",meta(60).put("signature","00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000").put("signedFor","inbox")));
   if(!PrelaunchUpdater.offer(inboxActive,config(),meta(49),transport(manifest(),code),new PrelaunchUpdater.Cancellation()).newer())throw new AssertionError("Inbox test held back a release");
+  // ...but the release it replaced still counts: no download of what the phone has.
+  File underTest=dir(root,"undertest");PackInstaller.writeJson(state(underTest),new JSONObject().put("schema",1).put("rejected",new JSONArray()).put("previous",meta(51)).put("active",meta(52).put("signature","00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000").put("signedFor","inbox")));
+  if(!PrelaunchUpdater.offer(underTest,config(),meta(49),transport(manifest(),code),new PrelaunchUpdater.Cancellation()).status.equals("up-to-date"))throw new AssertionError("Release under the inbox test offered again");
   JSONObject bad=manifest().put("signature","xyz");reject(()->PrelaunchUpdater.check(dir(root,"badsig"),config(),meta(49),transport(bad,code),new PrelaunchUpdater.Cancellation(),s->{}));
   PackInstaller.writeJson(new File(root,"embedded.json"),meta(49));
   try(FileOutputStream out=new FileOutputStream(new File(root,"embedded.js"))){out.write(code);}

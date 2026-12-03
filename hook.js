@@ -672,9 +672,12 @@ function createRebornUpdater(io, embedded) {
   }
   // A local inbox test does not raise the floor for releases: an old test
   // with a high revision (the inbox sits in shared storage on Android 8-10)
-  // must not hold back every feed release below it.
+  // must not hold back every feed release below it. While a test runs, the
+  // release it replaced (previous) still counts, so it is not fetched again.
   function floor(inbox) {
-    return Math.max(embedded.meta.revision, ...[state.active, state.pending].map(m => {
+    const saved = [state.active, state.pending];
+    if (!inbox && state.active && state.active.signedFor === "inbox") saved.push(state.previous);
+    return Math.max(embedded.meta.revision, ...saved.map(m => {
       try { return !inbox && m.signedFor === "inbox" ? 0 : validate(m).revision; } catch (_) { return 0; }
     }));
   }
@@ -715,8 +718,11 @@ function createRebornUpdater(io, embedded) {
     if (!config.safeMode && config.allowLocalUpdates) {
       try {
         const local = io.readJSON("inboxManifest", 32768);
-        if (local && wanted(local) && state.inboxStaged !== `${local.sha256}:${local.revision}`)
-          stage(local, io.readInbox(LIMIT), true);
+        if (local && wanted(local)) {
+          if (state.inboxStaged === `${local.sha256}:${local.revision}`)
+            report("local-update-already-staged", "Give the inbox test a new revision to run it again");
+          else stage(local, io.readInbox(LIMIT), true);
+        }
       } catch (error) { report("local-update-rejected", String(error)); }
     }
     if (config.safeMode) {
@@ -823,7 +829,12 @@ function createRebornUpdater(io, embedded) {
             } catch (error) { report("update-error", String(error)); }
             finally { busy = false; }
           });
-        } catch (error) { busy = false; report("update-error", String(error)); }
+        } catch (error) {
+          busy = false;
+          // The launcher cannot check signatures: tell it to skip this copy.
+          if (error && error.badSignature) { badSignature(error.badSignature); save(); }
+          report("update-error", String(error));
+        }
       });
     } catch (error) { busy = false; report("update-error", String(error)); }
   }

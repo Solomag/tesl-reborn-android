@@ -229,6 +229,21 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
  }
 }
 {
+ // While an inbox test runs, the release it replaced is not fetched again.
+ const f=fixture({config:{allowLocalUpdates:true,feedUrl:'https://updates.example/manifest.json'}});
+ f.disk.cores[sha(code(6))]=code(6);
+ f.disk.state={schema:1,active:meta(6),previous:null,pending:null,booting:null,rejected:[]};
+ f.disk.inboxManifest=sign({...unsignedMeta(7),signedFor:'inbox'});f.disk.inbox=code(7);
+ f.launch();const u=f.launch();assert.equal(f.loaded.at(-1),code(7));u.ready();
+ let asked=0;u.check((asking,cb)=>{asked++;cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(6),url:'https://updates.example/6/hook.js'}):code(6));});
+ assert.equal(asked,1);assert.equal(f.disk.state.pending,null);assert.equal(u.status(),'up-to-date');
+ const again=f.launch();assert.equal(f.loaded.at(-1),code(7),'the test keeps running');again.ready();
+ // A wrongly signed feed manifest seen in the game is remembered for the launcher.
+ const g=fixture({config:{feedUrl:'https://updates.example/manifest.json'}});const v=g.launch();v.ready();
+ v.check((asking,cb)=>cb(200,JSON.stringify({...meta(6),signature:'22'.repeat(64),url:'https://updates.example/6/hook.js'})));
+ assert.deepEqual(g.disk.state.badSignatures,[sha(code(6))+':'+'22'.repeat(64)]);
+}
+{
  // A release that failed to read once and fell back to previous comes again.
  const f=fixture({config:{feedUrl:'https://updates.example/manifest.json'}});
  f.disk.cores[sha(code(6))]=code(6);

@@ -164,6 +164,9 @@ public final class PrelaunchUpdater {
     JSONObject remote=readManifest(transport.get(feed,32768,cancel));
     JSONObject clean=validate(remote);
     long floor=Math.max(integer(base,"revision"),Math.max(revision(state.optJSONObject("active")),revision(state.optJSONObject("pending"))));
+    // While an inbox test runs, the release it replaced still counts (as in update-engine.js floor()).
+    JSONObject active=state.optJSONObject("active");
+    if(active!=null&&active.has("signedFor"))floor=Math.max(floor,revision(state.optJSONObject("previous")));
     if(integer(clean,"revision")<=floor)return new Offer("up-to-date",clean,null);
     JSONArray rejected=state.getJSONArray("rejected");String hash=clean.getString("sha256");
     for(int i=0;i<rejected.length();i++)if(hash.equals(rejected.optString(i)))return new Offer("rejected",clean,null);
