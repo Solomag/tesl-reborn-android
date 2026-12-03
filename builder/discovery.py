@@ -41,8 +41,11 @@ def _uninstall_locations(pattern):
                         try:
                             with winreg.OpenKey(uninstall, winreg.EnumKey(uninstall, index)) as entry:
                                 name = winreg.QueryValueEx(entry, "DisplayName")[0]
-                                if re.search(pattern, str(name), re.I):
-                                    found.append(Path(winreg.QueryValueEx(entry, "InstallLocation")[0]))
+                                location = winreg.QueryValueEx(entry, "InstallLocation")[0] if re.search(pattern, str(name), re.I) else None
+                                # Another installer may store a number or a list
+                                # here, or nothing: only a folder name counts.
+                                if isinstance(location, str) and location.strip():
+                                    found.append(Path(location))
                         except OSError:
                             pass
             except OSError:

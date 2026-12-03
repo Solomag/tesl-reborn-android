@@ -558,6 +558,11 @@ class BuilderWindow:
                 self.build_button.configure(text=self.tr("Cancelling…"))
                 cancel_build()
             return
+        if self.installing:
+            # The Builder restarts once the update is in: a build started now
+            # would die with it and leave a half-written result.
+            messagebox.showinfo("Build", self.tr("Wait for the Builder update to finish, then build."))
+            return
         try:
             game = Path(self.game.get()).resolve()
             source = Path(self.xapk.get()).resolve()

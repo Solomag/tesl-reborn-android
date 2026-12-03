@@ -169,6 +169,7 @@ def install(offer, executable=None, fetch=_get, progress=None):
         raise ValueError("Downloaded Builder does not match its SHA-256")
     fresh = executable.with_name(executable.name + ".new")
     old = executable.with_name(executable.name + ".old")
+    stranded = False
     try:
         fresh.write_bytes(data)
         if sys.platform != "win32":
@@ -181,14 +182,20 @@ def install(offer, executable=None, fetch=_get, progress=None):
         try:
             os.replace(fresh, target)
         except OSError:
-            os.replace(old, executable)
+            try:
+                os.replace(old, executable)
+            except OSError:
+                # Neither swap worked (a scanner holds the files): the new
+                # build is then the only whole Builder here besides .old.
+                stranded = True
             raise
     except BaseException:
         # Nothing half-installed is left next to the Builder.
-        try:
-            fresh.unlink()
-        except OSError:
-            pass
+        if not stranded:
+            try:
+                fresh.unlink()
+            except OSError:
+                pass
         raise
     return target
 

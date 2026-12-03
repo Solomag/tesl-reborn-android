@@ -197,3 +197,23 @@ class FailedInstallTest(unittest.TestCase):
                     selfupdate.install(offer, exe, fetch=lambda *a, **k: data)
             self.assertEqual(exe.read_bytes(), b"old")
             self.assertFalse(exe.with_name(exe.name + ".new").exists())
+
+    def test_a_failed_rollback_keeps_the_new_copy(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / "TESL-Reborn-Builder.exe"
+            exe.write_bytes(b"old")
+            data = b"new build"
+            offer = dict(url="https://example.test/b", bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+            real = os.replace
+            def failing(source, target):
+                # The executable moves aside; neither the new copy nor the
+                # old one can then be put in its place.
+                if str(source).endswith((".new", ".old")):
+                    raise OSError("locked")
+                return real(source, target)
+            with mock.patch.object(selfupdate.os, "replace", failing):
+                with self.assertRaises(OSError):
+                    selfupdate.install(offer, exe, fetch=lambda *a, **k: data)
+            self.assertEqual(exe.with_name(exe.name + ".new").read_bytes(), data)
+            self.assertEqual(exe.with_name(exe.name + ".old").read_bytes(), b"old")
