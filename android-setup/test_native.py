@@ -88,6 +88,13 @@ public class InstallerTest {
       }
     }
     DiagnosticsArchive.reportFile(report.getParentFile(),report.getName());
+    { // Other secret/account keys, and JSON logged inside a string (quote 34, backslash 92).
+      char q=34,b=92;String esc=""+b+q;
+      for(String k:new String[]{"newPassword","authCode","username","email"})
+        if(DiagnosticsArchive.redact("{"+q+k+q+":"+q+"LEAK"+q+"}").contains("LEAK"))throw new AssertionError("Unredacted "+k);
+      if(DiagnosticsArchive.redact("{"+esc+"sessionToken"+esc+":"+esc+"LEAK"+esc+"}").contains("LEAK"))throw new AssertionError("Escaped JSON token");
+      if(!DiagnosticsArchive.redact("{"+q+"gameVersionCode"+q+":11009}").contains("11009"))throw new AssertionError("Plain field redacted");
+    }
     try {DiagnosticsArchive.reportFile(report.getParentFile(),"../../tesl-login.json");throw new AssertionError("Report traversal");}catch(FileNotFoundException good){}
     final long[] elapsed={0}; final int[] probes={0};
     RestartWaiter.await(new int[]{100,200},1000,pid->{probes[0]++;return elapsed[0]<150;},ms->{elapsed[0]+=ms;},()->elapsed[0]);
