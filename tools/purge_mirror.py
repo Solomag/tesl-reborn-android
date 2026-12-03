@@ -14,6 +14,8 @@ import urllib.request
 from pathlib import Path
 
 REPO = 'Solomag/tesl-reborn-android'
+LEGACY_REPO = 'ssorgatem/tesl-reborn-android'
+BRANCHES = {'test': 'android-ui-and-update-loader', 'stable': 'main'}
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -37,9 +39,12 @@ def wait_for(label, url, revision, seconds):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--branch', default='android-ui-and-update-loader')
-    parser.add_argument('--channel', default='test')
+    parser.add_argument('--channel', default='test', choices=('test', 'stable'))
+    # The channel's own branch unless given: "--channel stable" alone used to
+    # wait for and purge the test branch's copy, which no phone reads.
+    parser.add_argument('--branch')
     args = parser.parse_args()
+    args.branch = args.branch or BRANCHES[args.channel]
     revision = json.loads((ROOT / 'updates' / args.channel / 'manifest.json').read_text(encoding='utf-8'))['revision']
     # A purge before GitHub serves the new commit re-caches the old file, and
     # jsDelivr then refuses further purges of the path for about an hour.
@@ -49,6 +54,14 @@ def main():
     with urllib.request.urlopen(f'https://purge.jsdelivr.net/{path}', timeout=60) as response:
         result = json.load(response)
     print(f'purge {path}: {json.dumps(result.get("paths", result))[:300]}')
+    # Phones whose feed still names the previous owner (stable is not moved,
+    # hook/31-errors-and-updater.ts) read that copy of the mirror.
+    legacy = f'gh/{LEGACY_REPO}@{args.branch}/updates/{args.channel}/manifest.json'
+    try:
+        with urllib.request.urlopen(f'https://purge.jsdelivr.net/{legacy}', timeout=60) as response:
+            print(f'purge {legacy}: {json.dumps(json.load(response).get("paths"))[:300]}')
+    except Exception as error:
+        print(f'purge {legacy}: {error}')
     if not wait_for('jsDelivr', f'https://cdn.jsdelivr.net/{path}', revision, 180):
         print('jsDelivr still serves the old manifest; it refreshes by itself within 12 hours')
 

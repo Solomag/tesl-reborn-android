@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -29,6 +30,16 @@ def label(executable, build, windows=sys.platform == "win32", level=0):
     read the number after "build"; keep it for those already installed."""
     version = f"Builder {level}.{build} (build {build})" if level else f"build {build}"
     return f"[{'Windows' if windows else 'Linux'}]{executable.name} · {version}"
+
+
+def published_build(assets, name):
+    """The build number on the release's asset of that name (0 when none):
+    the label carries it ("... (build 239)")."""
+    for asset in assets or ():
+        if asset.get("name") == name:
+            found = re.search(r"build (\d+)", str(asset.get("label") or ""))
+            return int(found.group(1)) if found else 0
+    return 0
 
 
 def main(argv=None):
@@ -65,6 +76,14 @@ def main(argv=None):
     else:
         subprocess.run(["gh", "release", "edit", tag, "--notes", notes], check=True)
     named = executable.with_name(executable.stem + "-" + version["channel"].capitalize() + executable.suffix)
+    # Publishes run one at a time but not in order: a slow or re-run older
+    # build must not replace a newer one on the release page.
+    shown = subprocess.run(["gh", "release", "view", tag, "--json", "assets"], capture_output=True, text=True)
+    if shown.returncode == 0:
+        newer = published_build(json.loads(shown.stdout or "{}").get("assets"), named.name)
+        if newer > version["build"]:
+            print(f"BUILDER: {named.name} build {newer} is already on {tag}; build {version['build']} not uploaded")
+            return
     shutil.copyfile(executable, named)
     subprocess.run(["gh", "release", "upload", tag, f"{named}#{label(named, version['build'], windows, int(version.get('apkLevel') or 0))}", "--clobber"],
                    check=True)

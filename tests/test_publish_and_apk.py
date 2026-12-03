@@ -13,6 +13,17 @@ from apk_tools import HOOK_ENTRY, repack, verify_classic_zip
 from publish_hook import prepare
 
 
+class PublishedBuildTest(unittest.TestCase):
+    def test_reads_the_build_of_the_named_asset(self):
+        from publish_builder import label, published_build
+        name = 'TESL-Reborn-Builder-Test.exe'
+        assets = [{'name': 'TESL-Reborn-Builder-Test', 'label': '[Linux]TESL-Reborn-Builder-Test · Builder 3.250 (build 250)'},
+                  {'name': name, 'label': label(Path(name), 239, True, 3)}]
+        self.assertEqual(published_build(assets, name), 239)
+        self.assertEqual(published_build(assets, 'missing.exe'), 0)
+        self.assertEqual(published_build(None, name), 0)
+
+
 class PublishingTest(unittest.TestCase):
     def test_channel_hash_and_monotonic_revision(self):
         code = '// TESL-REBORN-ANDROID-CORE v1\nglobalThis.TeslRebornUpdater.ready();'
@@ -38,7 +49,11 @@ class PublishingTest(unittest.TestCase):
             old = json.loads(prepare(core('test 1'), 1, 't1', base, 'test', root).read_text())['sha256']
             new = json.loads(prepare(core('test 2'), 2, 't2', base, 'test', root).read_text())['sha256']
             left = {p.stem for p in (root / 'payloads').glob('*.js')}
-            self.assertEqual(left, {stable, new}, 'the replaced test payload goes, stable stays')
+            # Cached copies of the old manifest still point at the replaced one.
+            self.assertEqual(left, {stable, old, new}, 'the just-replaced test payload stays one release')
+            newest = json.loads(prepare(core('test 3'), 3, 't3', base, 'test', root).read_text())['sha256']
+            left = {p.stem for p in (root / 'payloads').glob('*.js')}
+            self.assertEqual(left, {stable, new, newest}, 'the one before it goes, stable stays')
             self.assertNotIn(old, left)
 
     def test_repacker_keeps_cache_and_offsets(self):

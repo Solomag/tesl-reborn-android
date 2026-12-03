@@ -8,7 +8,10 @@ on:
     # core and its manifest) reaches phones over the air: rebuilding the
     # Builder for it would only ask everyone to update the Builder. An APK
     # built later embeds an older core and updates it on its first start.
-    paths: ['builder/**', 'android-setup/**', '.github/workflows/build-builder.yml', 'runtime/**', '!runtime/core.js', '!runtime/manifest.json', 'tools/select_channel.py', 'tools/publish_builder.py']
+    # Also what the Builder bundles or imports: the language files (the
+    # Chinese atlas whose hash the patch pins), the patched smali,
+    # build_single_apk.py and the emoji/font tools.
+    paths: ['builder/**', 'android-setup/**', '.github/workflows/build-builder.yml', 'runtime/**', '!runtime/core.js', '!runtime/manifest.json', 'tools/select_channel.py', 'tools/publish_builder.py', 'languages/**', 'JNIBridge_a.patched.smali', 'build_single_apk.py', 'tools/prepare_emojis.py', 'tools/prepare_cjk_font.py']
 permissions:
   contents: read
 env:
@@ -174,7 +177,9 @@ jobs:
     needs: [windows, linux]
     # The Windows Builder is published even when the Linux job failed (its
     # Ubuntu packages could not be installed), and the other way round.
-    if: always() && (needs.windows.result == 'success' || needs.linux.result == 'success') && github.repository == 'Solomag/tesl-reborn-android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/android-ui-and-update-loader')
+    # !cancelled(), not always(): a run cancelled to stop a bad Builder
+    # must not publish the half that had finished.
+    if: ${{ !cancelled() && (needs.windows.result == 'success' || needs.linux.result == 'success') && github.repository == 'Solomag/tesl-reborn-android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/android-ui-and-update-loader') }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -207,5 +212,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -f publish/windows/TESL-Reborn-Builder.exe ]; then python tools/publish_builder.py --platform windows --dist publish/windows; fi
-          if [ -f publish/linux/TESL-Reborn-Builder ]; then python tools/publish_builder.py --platform linux --dist publish/linux; fi
+          published=0
+          if [ -f publish/windows/TESL-Reborn-Builder.exe ]; then python tools/publish_builder.py --platform windows --dist publish/windows; published=1; fi
+          if [ -f publish/linux/TESL-Reborn-Builder ]; then python tools/publish_builder.py --platform linux --dist publish/linux; published=1; fi
+          # A build that succeeded but whose file did not arrive (a failed
+          # download, a re-run after the 1-day artifacts expired) is an error.
+          if [ "${{ needs.windows.result }}" = success ] && [ ! -f publish/windows/TESL-Reborn-Builder.exe ]; then echo "::error::Windows Builder artifact missing"; exit 1; fi
+          if [ "${{ needs.linux.result }}" = success ] && [ ! -f publish/linux/TESL-Reborn-Builder ]; then echo "::error::Linux Builder artifact missing"; exit 1; fi
+          [ "$published" = 1 ]

@@ -23,10 +23,12 @@ def prepare(code, revision, version, base_url, channel, output):
     relative = f'payloads/{meta["sha256"]}.js'
     meta['url'] = base_url.rstrip('/') + '/' + relative
     manifest = output / channel / 'manifest.json'
+    replaced = set()
     if manifest.exists():
         old = json.loads(manifest.read_text(encoding='utf-8'))
         if revision <= old['revision']:
             raise ValueError('Channel revision must increase')
+        replaced.add(old.get('sha256'))
     payload = output / relative
     if payload.exists() and payload.read_bytes() != code.encode('utf-8'):
         raise ValueError('Existing content-addressed payload differs')
@@ -37,15 +39,17 @@ def prepare(code, revision, version, base_url, channel, output):
     # LF on every system: the manifest is served as it is committed.
     temp.write_text(json.dumps(meta, indent=2) + '\n', encoding='utf-8', newline='\n')
     temp.replace(manifest)
-    prune(output)
+    # The replaced payload stays for one more release: GitHub (minutes) and
+    # jsDelivr (hours) still serve the old manifest that points at it.
+    prune(output, replaced)
     return manifest
 
 
-def prune(output):
-    """Remove payloads no channel manifest points at. Devices only fetch the
-    current one (rollback uses the loader's local copy); Git history keeps
-    the rest."""
-    kept = set()
+def prune(output, keep=()):
+    """Remove payloads no channel manifest points at (and not in keep: the
+    ones just replaced). Devices only fetch the current one (rollback uses
+    the loader's local copy); Git history keeps the rest."""
+    kept = set(keep)
     for path in output.glob('*/manifest.json'):
         try:
             kept.add(json.loads(path.read_text(encoding='utf-8'))['sha256'])
