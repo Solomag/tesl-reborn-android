@@ -128,6 +128,13 @@ function createRebornUpdater(io, embedded) {
       state.bootTries = state.booting === selected.sha256 ? (state.bootTries || 1) + 1 : 1;
       state.booting = selected.sha256;
       save();
+    } else if (state.booting && !config.safeMode) {
+      // The unfinished trial is no longer a candidate (a newer APK embeds it,
+      // or its file was dropped): a leftover mark would hold every later
+      // update back, since the launcher waits for it to be resolved first.
+      state.booting = null;
+      state.bootTries = 0;
+      save();
     }
     report("loading", `${selected.version} (${trial ? "trial" : "current"})`);
     try {

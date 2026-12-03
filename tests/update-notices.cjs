@@ -154,6 +154,12 @@ for(const [status,runs] of [['up-to-date',false],['staged',false],['unavailable'
   r.installUpdateNotices(fixture().boot().updater);scheduled.find(s=>s.delay===1000).fn();
   assert.equal(transport.length>before,runs,`launcher status ${status}`);
 }
+// Mirrors first (experiment) with no launcher record (an older APK): the check still runs.
+{
+  const before=transport.length;scheduled.length=0;r.readTextFile=()=>'';r.experiment=name=>name==='updateMirrorFirst';
+  r.installUpdateNotices(fixture().boot().updater);scheduled.find(s=>s.delay===1000).fn();
+  assert(transport.length>before,'mirror-first check without a launcher record');r.experiment=()=>false;
+}
 r.readTextFile=()=>'';scheduled.length=0;r.installUpdateNotices(f.boot().updater);
 // An APK older than the patches expect (no apkLevel: an APK before it) is asked
 // to be replaced; a current one is not.

@@ -106,6 +106,13 @@ for (const kind of ['offline','bad-hash','other-origin','http','incompatible','o
  // Interruption after publishing a hook but before publishing its state is harmless.
  const f=fixture();f.disk.cores[meta(6).sha256]=code(6);f.launch();assert.equal(f.loaded[0],code(5));scenarios++;
 }
+{
+ // A trial that stops being a candidate (its file is gone) must not leave
+ // the booting mark behind: the launcher waits on it before every update.
+ const f=fixture();f.launch().stage(meta(6),code(6));f.launch();assert.equal(f.disk.state.booting,meta(6).sha256);
+ delete f.disk.cores[meta(6).sha256];f.launch();assert.equal(f.loaded.at(-1),code(5));
+ assert.equal(f.disk.state.booting,null);assert.equal(f.disk.state.bootTries,0);scenarios++;
+}
 console.log(`PASS: ${scenarios} update lifecycle, rollback, integrity, offline and compatibility scenarios`);
 {
  const f=fixture();f.disk.state={schema:1,active:meta(4),previous:null,pending:null,booting:null,rejected:[]};

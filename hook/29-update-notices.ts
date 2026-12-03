@@ -769,7 +769,7 @@
       // mainland China) leaves it to this one, which has the mirror.
       const failed=["unavailable","timeout"].includes(String(prelaunch?.status)) || experiment("updateMirrorFirst");
       if(!failed && Number.isFinite(age) && age>=0 && age<60000) {log("updater: prelaunch gate handled this start");return;}
-      if(failed) log(`updater: the launcher check ended "${prelaunch.status}"; checking here`);
+      if(failed) log(`updater: the launcher check ended "${prelaunch?.status ?? "no record"}"; checking here`);
       notices.check(updateGet);
     });
   }

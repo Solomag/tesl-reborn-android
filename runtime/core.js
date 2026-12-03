@@ -13992,7 +13992,7 @@ Android ${Number.isSafeInteger(revision) ? patchVersion(revision) : "embedded"}$
         log("updater: prelaunch gate handled this start");
         return;
       }
-      if (failed) log(`updater: the launcher check ended "${prelaunch.status}"; checking here`);
+      if (failed) log(`updater: the launcher check ended "${prelaunch?.status ?? "no record"}"; checking here`);
       notices.check(updateGet);
     });
   }
