@@ -244,6 +244,24 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
  assert.deepEqual(g.disk.state.badSignatures,[sha(code(6))+':'+'22'.repeat(64)]);
 }
 {
+ // Two inbox tests in a row: previous stays the release, which is neither
+ // fetched again nor offered; with local updates off a test never boots.
+ const feed='https://updates.example/manifest.json';
+ const f=fixture({config:{allowLocalUpdates:true,feedUrl:feed}});
+ f.disk.cores[sha(code(6))]=code(6);
+ f.disk.state={schema:1,active:meta(6),previous:null,pending:null,booting:null,rejected:[]};
+ for(const r of [7,8]){f.disk.inboxManifest=sign({...unsignedMeta(r),signedFor:'inbox'});f.disk.inbox=code(r);f.launch();f.launch().ready();}
+ assert.equal(f.loaded.at(-1),code(8));assert.equal(f.disk.state.previous.revision,6);
+ const u=f.launch();u.ready();
+ u.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(6),url:'https://updates.example/6/hook.js'}):code(6)));
+ assert.equal(f.disk.state.pending,null);assert.equal(u.status(),'up-to-date');
+ const g=fixture({config:{allowLocalUpdates:false}});g.disk.cores[sha(code(9))]=code(9);g.disk.cores[sha(code(7))]=code(7);
+ g.disk.state={schema:1,active:meta(7),previous:sign({...unsignedMeta(9),signedFor:'inbox'}),pending:null,booting:null,rejected:[]};
+ delete g.disk.cores[sha(code(7))];g.launch().ready();
+ assert.equal(g.loaded.at(-1),code(5),'an unreadable release falls back to the APK core, not to an old test');
+ assert.equal(g.disk.state.active.revision,7,'the release stays active and comes back');
+}
+{
  // A release that failed to read once and fell back to previous comes again.
  const f=fixture({config:{feedUrl:'https://updates.example/manifest.json'}});
  f.disk.cores[sha(code(6))]=code(6);

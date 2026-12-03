@@ -168,6 +168,8 @@ function createRebornUpdater(io, embedded) {
         try {
           const clean = validate(candidate);
           if (clean.revision < embedded.meta.revision) continue;
+          // Inbox tests run only while local updates are on.
+          if (clean.signedFor === "inbox" && !config.allowLocalUpdates) continue;
           if (state.rejected.includes(clean.sha256)) continue;
           // The launcher (PrelaunchUpdater) stages without checking the
           // signature; active and previous were pending once and checked then.
@@ -220,7 +222,9 @@ function createRebornUpdater(io, embedded) {
   function ready() {
     if (trial) {
       const old = state.active || embedded.meta;
-      if (old.sha256 !== selected.sha256) state.previous = old;
+      // Previous is always a release: the fallback, and the release floor
+      // while a test runs. A test it replaces is not kept.
+      if (old.sha256 !== selected.sha256 && old.signedFor !== "inbox") state.previous = old;
       state.active = selected;
       if (state.pending && state.pending.sha256 === selected.sha256) state.pending = null;
       state.booting = null;
