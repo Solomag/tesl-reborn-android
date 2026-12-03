@@ -40,8 +40,10 @@ function createRebornUpdater(io, embedded) {
       prefixes.some(prefix => typeof prefix === "string" && prefix.endsWith("/") && url.startsWith(prefix));
   }
   // What the release key signs (tools/core_signing.py builds the same text).
+  // A local inbox test is signed as such and is never a release: a leaked
+  // test manifest cannot reach phones through a feed.
   function signedText(meta) {
-    return ["tesl-reborn-core-v1", meta.format, meta.loaderApi, meta.gameVersionCode, meta.abi,
+    return [meta.signedFor === "inbox" ? "tesl-reborn-core-inbox-v1" : "tesl-reborn-core-v1", meta.format, meta.loaderApi, meta.gameVersionCode, meta.abi,
       meta.revision, meta.version, meta.bytes, meta.sha256].join("\n");
   }
   function bytes(hex) {
@@ -49,9 +51,9 @@ function createRebornUpdater(io, embedded) {
     for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
     return out;
   }
-  // A manifest without a signature (one an older loader saved) is not proof
-  // that its file is bad: it is dropped, and the signed copy from the feed
-  // can come again. A wrong signature is.
+  // A manifest without a signature (one an older loader saved) or with a
+  // wrong one proves nothing about its file: the content hash is not
+  // rejected, so the signed release of the same file can come again.
   function checkSignature(clean) {
     if (typeof embedded.publicKey !== "string" || !/^[a-f0-9]{64}$/.test(embedded.publicKey))
       throw Error("No release key in this APK");
@@ -59,7 +61,7 @@ function createRebornUpdater(io, embedded) {
     const text = signedText(clean), message = new Uint8Array(text.length);
     for (let i = 0; i < text.length; i++) message[i] = text.charCodeAt(i) & 0xff;
     if (!io.verifySignature(message, bytes(clean.signature), bytes(embedded.publicKey)))
-      throw integrityError("Release manifest signature does not match");
+      throw Error("Release manifest signature does not match");
   }
   function validate(meta) {
     if (!meta || meta.schema !== 1 || meta.format !== "tesl-reborn-hook-v1" ||
@@ -75,6 +77,7 @@ function createRebornUpdater(io, embedded) {
       abi: "arm64-v8a", revision: meta.revision, version: meta.version,
       bytes: meta.bytes, sha256: meta.sha256 };
     if (meta.signature) clean.signature = meta.signature;
+    if (meta.signedFor === "inbox") clean.signedFor = "inbox";
     return clean;
   }
   function verify(meta, code) {
@@ -102,8 +105,9 @@ function createRebornUpdater(io, embedded) {
     const clean = validate(meta);
     return clean.revision > floor() && !state.rejected.includes(clean.sha256);
   }
-  function stage(meta, code) {
+  function stage(meta, code, inbox) {
     const clean = validate(meta);
+    if (!inbox) delete clean.signedFor;
     if (!wanted(clean)) return false;
     checkSignature(clean);
     verify(clean, code);
@@ -131,7 +135,7 @@ function createRebornUpdater(io, embedded) {
     if (!config.safeMode && config.allowLocalUpdates) {
       try {
         const local = io.readJSON("inboxManifest", 32768);
-        if (local && wanted(local)) stage(local, io.readInbox(LIMIT));
+        if (local && wanted(local)) stage(local, io.readInbox(LIMIT), true);
       } catch (error) { report("local-update-rejected", String(error)); }
     }
     if (config.safeMode) {
@@ -207,21 +211,27 @@ function createRebornUpdater(io, embedded) {
     if (checked || busy || config.safeMode || !config.enabled) return;
     checked = true;
     if (!config.feedUrl) { report("no-feed", "HTTPS update channel has not been configured"); return; }
+    // The repository's old owner address (a game started from recents skips
+    // the launcher, which moves it in the file).
+    const feed = String(config.feedUrl).replace(/^https:\/\/raw\.githubusercontent\.com\/ssorgatem\/tesl-reborn-android\//,
+      "https://raw.githubusercontent.com/Solomag/tesl-reborn-android/");
     let origin;
     try {
-      origin = httpsOrigin(config.feedUrl);
-      if (!allowedUrl(config.feedUrl)) throw Error("Update feed is not one of this project's channels");
+      origin = httpsOrigin(feed);
+      if (!allowedUrl(feed)) throw Error("Update feed is not one of this project's channels");
     }
     catch (error) { report("update-error", String(error)); return; }
     busy = true;
     report("checking");
     try {
-      get(config.feedUrl, (status, text) => {
+      get(feed, (status, text) => {
         try {
           if (status !== 200 || io.byteLength(text) > 32768) throw Error(`Manifest HTTP ${status} or oversized response`);
           const manifest = JSON.parse(text);
           validate(manifest);
           if (!wanted(manifest)) { busy = false; report("up-to-date"); return; }
+          // Before the payload: a manifest that is not ours costs no download.
+          const signed = validate(manifest); delete signed.signedFor; checkSignature(signed);
           if (httpsOrigin(manifest.url) !== origin || !allowedUrl(manifest.url))
             throw Error("Hook and manifest must come from the same project channel");
           get(manifest.url, (codeStatus, code) => {

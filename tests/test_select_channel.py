@@ -37,3 +37,19 @@ class SelectChannelTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AllowedFeedsTest(unittest.TestCase):
+    def test_java_launcher_allows_the_same_feeds_as_the_loader(self):
+        """UpdateConfig.java cannot read channel.json at run time; its two
+        prefixes must be the loader's allowedFeeds, or ensure() would reset
+        honest phones to no feed."""
+        import re
+        channels = json.loads((ROOT / "runtime/channel.json").read_text(encoding="utf-8"))
+        java = (ROOT / "android-setup/src/org/teslreborn/setup/UpdateConfig.java").read_text(encoding="utf-8")
+        repository = re.search(r'static final String REPOSITORY = "([^"]+)";', java).group(1)
+        feeds = re.search(r'static final String\[\] FEEDS = \{(.*?)\};', java, re.S).group(1)
+        prefixes = [repository + path for path in re.findall(r'REPOSITORY \+ "([^"]+)"', feeds)]
+        self.assertEqual(sorted(prefixes), sorted(channels["allowedFeeds"]))
+        for url in channels["channels"].values():
+            self.assertTrue(any(url.startswith(p) for p in channels["allowedFeeds"]), url)

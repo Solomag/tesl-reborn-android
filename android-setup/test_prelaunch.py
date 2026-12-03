@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CODE = "// TESL-REBORN-ANDROID-CORE v1\nglobalThis.prelaunchLoaded = true; globalThis.TeslRebornUpdater.ready();\n"
-REPO = 'https://raw.githubusercontent.com/Solomag/tesl-reborn-android/test/'
+REPO = 'https://raw.githubusercontent.com/Solomag/tesl-reborn-android/android-ui-and-update-loader/updates/test/'
 
 
 def signature(revision):

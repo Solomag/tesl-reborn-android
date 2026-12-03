@@ -28,6 +28,7 @@ if (glue.split('__EMBEDDED_RELEASE__').length !== 2) throw Error('Invalid loader
 // The loader checks release signatures with the same ed25519 code as the core.
 const nacl = transformSync(readFileSync('hook/05-tweetnacl-verify.ts', 'utf8'), { loader: 'ts', target: 'es2020', legalComments: 'inline' }).code;
 const loader = nacl + '\n' + readFileSync('runtime/update-engine.js', 'utf8') + '\n' +
-  glue.replace('__EMBEDDED_RELEASE__', JSON.stringify({ meta, code: core, feedUrl, publicKey, allowedFeeds }));
+  // A function: a string replacement would expand $& or $' inside the core.
+  glue.replace('__EMBEDDED_RELEASE__', () => JSON.stringify({ meta, code: core, feedUrl, publicKey, allowedFeeds }));
 writeFileSync('hook.js', loader);
 console.log(`Built core (${meta.bytes} bytes) and APK loader (${Buffer.byteLength(loader)} bytes); revision ${meta.revision}`);

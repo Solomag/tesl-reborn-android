@@ -44,6 +44,16 @@ class SigningTest(unittest.TestCase):
         signature = bytes.fromhex(meta.pop('signature'))
         TEST_KEY.public_key().verify(signature, core_signing.signed_text(meta))
 
+    def test_inbox_signature_is_not_a_release_signature(self):
+        signed = core_signing.sign(SIGNED_META, TEST_KEY, inbox=True)
+        self.assertEqual(signed['signedFor'], 'inbox')
+        self.assertNotEqual(signed['signature'], SIGNATURE)
+        release = {k: v for k, v in signed.items() if k not in ('signature', 'signedFor')}
+        with self.assertRaises(Exception):
+            TEST_KEY.public_key().verify(bytes.fromhex(signed['signature']), core_signing.signed_text(release))
+        # Re-signing a test manifest as a release drops the inbox mark.
+        self.assertNotIn('signedFor', core_signing.sign(signed, TEST_KEY))
+
     def test_refuses_a_key_the_apk_does_not_pin(self):
         with self.assertRaises(SystemExit):
             core_signing.sign(SIGNED_META, Ed25519PrivateKey.generate())

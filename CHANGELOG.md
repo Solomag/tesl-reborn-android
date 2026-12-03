@@ -13,9 +13,9 @@ goes up when a new APK is needed), the second the patch. A Builder is
 
 ## v4.322 — new APK
 
-- **New APK:** the game accepts patches only when they are signed by the
-  project and come from the project's own address. Someone on the same
-  network, or another app on the phone, can no longer slip in a fake patch.
+- **New APK:** the game accepts only patches signed by the project, and
+  looks for them only at the project's address. Someone on the same network,
+  or another app on the phone, can no longer slip in a fake patch.
 - **New APK:** the Stable channel moves to the project's new address as well.
 - Fixes from a review of the whole project: a patch that hangs the game
   before its first picture is now taken back after three starts; a failed

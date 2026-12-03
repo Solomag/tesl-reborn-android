@@ -42,7 +42,10 @@ Commit and push to `android-ui-and-update-loader`.
 From APK level 4 the loader stages only manifests signed with the release
 key whose public half `runtime/channel.json` pins (`publicKey`), and reads
 feeds and payloads only under `allowedFeeds` (this repository; the old
-`ssorgatem/…` address for phones not yet moved). `publish_hook.py` signs with
+`ssorgatem/…` address for phones not yet moved). The signature is the guard:
+GitHub also serves commits of forks under the repository's raw address, so
+the address list only keeps other hosts out. `UpdateConfig.java` holds the
+same list (a test compares them). `publish_hook.py` signs with
 the private key from `TESL_CORE_SIGNING_KEY` or
 `~/.tesl-reborn/core-signing-ed25519.pem` and refuses any other key.
 

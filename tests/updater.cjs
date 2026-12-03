@@ -13,7 +13,7 @@ const NaclBytes=vm.runInContext('Uint8Array',nacl);
 const naclVerify=(m,s,k)=>nacl.tweetnaclVerify(NaclBytes.from(m),NaclBytes.from(s),NaclBytes.from(k));
 const signingKey=crypto.createPrivateKey({key:Buffer.concat([Buffer.from('302e020100300506032b657004220420','hex'),Buffer.from(Array.from({length:32},(_,i)=>i+1))]),format:'der',type:'pkcs8'});
 const publicKey='79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664';
-const signedText=m=>['tesl-reborn-core-v1',m.format,m.loaderApi,m.gameVersionCode,m.abi,m.revision,m.version,m.bytes,m.sha256].join('\n');
+const signedText=m=>[m.signedFor==='inbox'?'tesl-reborn-core-inbox-v1':'tesl-reborn-core-v1',m.format,m.loaderApi,m.gameVersionCode,m.abi,m.revision,m.version,m.bytes,m.sha256].join('\n');
 const sign=m=>({...m,signature:crypto.sign(null,Buffer.from(signedText(m)),signingKey).toString('hex')});
 function unsignedMeta(revision, text = code(revision)) {
  return { schema:1, format:'tesl-reborn-hook-v1', loaderApi:1, gameVersionCode:11009, abi:'arm64-v8a',
@@ -36,7 +36,7 @@ function fixture(options = {}) {
    evaluate:source=>{ loaded.push(source);if(shouldFail)throw Error('simulated partial hook installation'); }
   };
   const c={};vm.createContext(c);vm.runInContext(engine,c);
-  const updater=c.createRebornUpdater(io,embedded);updater.boot();
+  const updater=c.createRebornUpdater(io,options.embedded||embedded);updater.boot();
   return updater;
  }
  return {disk,events,launch,get loaded(){return loaded;},set fail(v){shouldFail=v;}};
@@ -179,14 +179,42 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
 }
 {
  // A pending patch staged by the launcher is checked at boot: unsigned (an
- // older loader saved it) is dropped and may come again signed; a forged
- // signature is rejected for good.
+ // older loader saved it) or forged is dropped, never rejected: a forged
+ // signature must not block the real release of the same file.
  const f=fixture();f.launch().ready();
  f.disk.cores[sha(code(6))]=code(6);f.disk.state={schema:1,active:null,previous:null,pending:unsignedMeta(6),booting:null,rejected:[]};f.launch();
  assert.equal(f.loaded.at(-1),code(5));assert.equal(f.disk.state.pending,null);
  assert(!f.disk.state.rejected.includes(sha(code(6))));
  f.disk.state.pending={...unsignedMeta(6),signature:'11'.repeat(64)};f.launch();
- assert.equal(f.loaded.at(-1),code(5));assert(f.disk.state.rejected.includes(sha(code(6))));
+ assert.equal(f.loaded.at(-1),code(5));assert.equal(f.disk.state.pending,null);
+ assert(!f.disk.state.rejected.includes(sha(code(6))));
+ f.disk.state.pending=meta(6);f.launch();assert.equal(f.loaded.at(-1),code(6),'the signed release still installs');
+}
+{
+ // A local test is signed as one: fine from the inbox, refused from a feed.
+ const inboxSigned=sign({...unsignedMeta(6),signedFor:'inbox'});
+ const f=fixture({config:{allowLocalUpdates:true}});f.disk.inboxManifest=inboxSigned;f.disk.inbox=code(6);
+ f.launch();assert.equal(f.disk.state.pending.revision,6);assert.equal(f.disk.state.pending.signedFor,'inbox');
+ f.launch();assert.equal(f.loaded.at(-1),code(6),'an inbox-signed pending patch boots');
+ const g=fixture();const u=g.launch();u.ready();
+ assert.throws(()=>u.stage(inboxSigned,code(6)),/signature does not match/,'stage() from a feed ignores signedFor');
+ // A feed manifest that is not signed by the release key costs no download.
+ for(const bad of [unsignedMeta(6),inboxSigned,{...meta(6),signature:'11'.repeat(64)}]){
+  const h=fixture({config:{feedUrl:'https://updates.example/manifest.json'}});const v=h.launch();v.ready();const asked=[];
+  v.check((asking,cb)=>{asked.push(asking);cb(200,JSON.stringify({...bad,url:'https://updates.example/6/hook.js'}));});
+  assert.equal(asked.length,1,'no payload download for an unsigned manifest');assert.equal(h.disk.state?.pending??null,null);
+  assert.deepEqual(h.disk.state?.rejected??[],[]);
+ }
+}
+{
+ // The old owner's address still finds the moved channel.
+ const repo='https://raw.githubusercontent.com/Solomag/tesl-reborn-android/';
+ const old='https://raw.githubusercontent.com/ssorgatem/tesl-reborn-android/';
+ const f=fixture({config:{feedUrl:old+'main/updates/stable/manifest.json'},embedded:{...embedded,allowedFeeds:[repo+'main/updates/']}});
+ const u=f.launch();u.ready();const asked=[];
+ u.check((asking,cb)=>{asked.push(asking);cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(6),url:repo+'main/updates/payloads/6.js'}):code(6));});
+ assert.deepEqual(asked,[repo+'main/updates/stable/manifest.json',repo+'main/updates/payloads/6.js']);
+ assert.equal(f.disk.state.pending.revision,6);
 }
 {
  // An active patch an older loader accepted (no signature) keeps working

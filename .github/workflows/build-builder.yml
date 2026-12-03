@@ -138,7 +138,7 @@ jobs:
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep 20
           done
-          python -m pip install -r builder/requirements.txt
+          python -m pip install -r builder/requirements.txt cryptography==45.0.5  # release-key tests (tools/core_signing.py)
           npm ci
       - name: Select update channel
         run: python tools/select_channel.py

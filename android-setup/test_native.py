@@ -145,7 +145,7 @@ public class InstallerTest {
       UpdateConfig.put(configRoot,"feedUrl",legacy+channel);
       if(!UpdateConfig.ensure(configRoot,test).optString("feedUrl").equals(repo+channel))throw new AssertionError("Legacy feed kept: "+channel);
     }
-    for(String foreign:new String[]{"https://custom.example/feed.json","https://raw.githubusercontent.com/Solomag/other/main/m.json",repo+"main/../../x/m.json",repo+"main/%2e%2e/m.json","https://raw.githubusercontent.com/Solomag/tesl-reborn-android.evil/m.json"}){
+    for(String foreign:new String[]{"https://custom.example/feed.json","https://raw.githubusercontent.com/Solomag/other/main/m.json",repo+"main/../../x/m.json",repo+"main/%2e%2e/m.json",repo+"0123abc/updates/m.json",repo+"main/m.json","https://raw.githubusercontent.com/Solomag/tesl-reborn-android.evil/m.json"}){
       UpdateConfig.put(configRoot,"feedUrl",foreign);
       if(!UpdateConfig.ensure(configRoot,test).optString("feedUrl").equals(test))throw new AssertionError("Foreign feed kept: "+foreign);
     }

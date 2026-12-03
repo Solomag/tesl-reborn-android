@@ -3,7 +3,9 @@
 
   keygen               create the private key (never overwrites) and print the public key
   public               print the public key for runtime/channel.json "publicKey"
-  sign MANIFEST.json   add the signature to a manifest in place (a local inbox test)
+  sign MANIFEST.json   sign a local inbox test manifest in place; it is
+                       signed as an inbox test, which no feed can pass on
+                       as a release
 
 The private key stays outside the repository: TESL_CORE_SIGNING_KEY, or
 ~/.tesl-reborn/core-signing-ed25519.pem. Losing it means a new APK with a new
@@ -32,7 +34,8 @@ def signed_text(meta):
     """The same text as signedText() in runtime/update-engine.js."""
     if not re.fullmatch(r'[a-zA-Z0-9._+\-]{1,80}', str(meta.get('version', ''))):
         raise ValueError('Invalid release version')
-    return '\n'.join(['tesl-reborn-core-v1'] + [str(meta[k]) for k in FIELDS]).encode('ascii')
+    kind = 'tesl-reborn-core-inbox-v1' if meta.get('signedFor') == 'inbox' else 'tesl-reborn-core-v1'
+    return '\n'.join([kind] + [str(meta[k]) for k in FIELDS]).encode('ascii')
 
 
 def load_key(path=None):
@@ -55,11 +58,13 @@ def pinned_key():
     return json.loads((ROOT / 'runtime/channel.json').read_text(encoding='utf-8'))['publicKey']
 
 
-def sign(meta, key):
+def sign(meta, key, inbox=False):
     """Return meta with its signature; refuses a key the APK does not pin."""
     if public_hex(key) != pinned_key():
         raise SystemExit('This signing key is not the one runtime/channel.json pins')
-    signed = {k: v for k, v in meta.items() if k != 'signature'}
+    signed = {k: v for k, v in meta.items() if k not in ('signature', 'signedFor')}
+    if inbox:
+        signed['signedFor'] = 'inbox'
     signed['signature'] = key.sign(signed_text(signed)).hex()
     return signed
 
@@ -67,11 +72,12 @@ def sign(meta, key):
 def keygen(path):
     if path.exists():
         raise SystemExit(f'{path} exists; not overwriting a release key')
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     key = Ed25519PrivateKey.generate()
     pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                             serialization.NoEncryption())
-    with open(path, 'xb') as out:
+    # Owner-only on POSIX (on Windows the profile folder's ACL applies).
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o600), 'wb') as out:
         out.write(pem)
     return key
 
@@ -91,7 +97,7 @@ def main():
         if not args.manifest:
             parser.error('sign needs a manifest path')
         meta = json.loads(args.manifest.read_text(encoding='utf-8'))
-        args.manifest.write_text(json.dumps(sign(meta, load_key()), indent=2) + '\n', encoding='utf-8', newline='\n')
+        args.manifest.write_text(json.dumps(sign(meta, load_key(), inbox=True), indent=2) + '\n', encoding='utf-8', newline='\n')
         print(f'SIGNED: {args.manifest}')
 
 

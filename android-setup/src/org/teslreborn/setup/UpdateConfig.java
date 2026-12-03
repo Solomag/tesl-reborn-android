@@ -11,13 +11,21 @@ public final class UpdateConfig {
   static final String LEGACY_REPOSITORY = "https://raw.githubusercontent.com/ssorgatem/tesl-reborn-android/";
 
   /**
-   * Feeds and patches only from this project (runtime/channel.json
-   * allowedFeeds): the config sits in shared storage, which other apps can
-   * write on Android 8-10.
+   * Feeds and patches only from this project's address (the same list as
+   * runtime/channel.json allowedFeeds, compared by tests/test_select_channel.py):
+   * the config sits in shared storage, which other apps can write on
+   * Android 8-10. Forks' commits are served under it too; the loader's
+   * signature check is what keeps their code out.
    */
+  static final String[] FEEDS = {
+    REPOSITORY + "main/updates/",
+    REPOSITORY + "android-ui-and-update-loader/updates/",
+  };
+
   static boolean allowed(String url) {
-    return url != null && (url.startsWith(REPOSITORY) || url.startsWith(LEGACY_REPOSITORY))
-        && !url.matches(".*(?:/\\.{1,2}(?:/|$)|%).*") && validFeed(url);
+    if (url == null || url.matches(".*(?:/\\.{1,2}(?:/|$)|%).*") || !validFeed(url)) return false;
+    for (String feed : FEEDS) if (url.startsWith(feed)) return true;
+    return false;
   }
 
   public static JSONObject ensure(File root, String defaultFeed) throws Exception {
