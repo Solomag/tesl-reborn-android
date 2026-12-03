@@ -262,6 +262,17 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
  assert.equal(g.disk.state.active.revision,7,'the release stays active and comes back');
 }
 {
+ // An inbox test of the same file as the active release keeps that release
+ // as the floor: it is not fetched again.
+ const f=fixture({config:{allowLocalUpdates:true,feedUrl:'https://updates.example/manifest.json'}});
+ f.disk.cores[sha(code(7))]=code(7);
+ f.disk.state={schema:1,active:meta(7),previous:meta(6),pending:null,booting:null,rejected:[]};
+ f.disk.inboxManifest=sign({...unsignedMeta(9,code(7)),signedFor:'inbox'});f.disk.inbox=code(7);
+ f.launch();const u=f.launch();u.ready();assert.equal(f.disk.state.active.revision,9);assert.equal(f.disk.state.previous.revision,7);
+ let asked=0;u.check((asking,cb)=>{asked++;cb(200,asking.endsWith('manifest.json')?JSON.stringify({...meta(7),url:'https://updates.example/7/hook.js'}):code(7));});
+ assert.equal(asked,1);assert.equal(f.disk.state.pending,null);
+}
+{
  // A release that failed to read once and fell back to previous comes again.
  const f=fixture({config:{feedUrl:'https://updates.example/manifest.json'}});
  f.disk.cores[sha(code(6))]=code(6);

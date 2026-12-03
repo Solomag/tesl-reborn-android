@@ -788,8 +788,10 @@ function createRebornUpdater(io, embedded) {
     if (trial) {
       const old = state.active || embedded.meta;
       // Previous is always a release: the fallback, and the release floor
-      // while a test runs. A test it replaces is not kept.
-      if (old.sha256 !== selected.sha256 && old.signedFor !== "inbox") state.previous = old;
+      // while a test runs (also a test of the same file). A test it replaces
+      // is not kept.
+      if (old.signedFor !== "inbox" && (old.sha256 !== selected.sha256 || selected.signedFor === "inbox"))
+        state.previous = old;
       state.active = selected;
       if (state.pending && state.pending.sha256 === selected.sha256) state.pending = null;
       state.booting = null;
