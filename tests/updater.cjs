@@ -312,21 +312,35 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
  assert.equal(f.loaded.at(-1),code(6));assert.equal(f.disk.state.active.revision,6);
 }
 {
- // A working file republished under a new revision that then fails (throws
- // or is killed) is not fetched again; the file itself stays usable.
+ // The running file republished under a new revision that then fails
+ // (throws or is killed) is not fetched again; the file itself stays usable.
  for(const mode of ['throw','kill']){
   const f=fixture({config:{feedUrl:'https://updates.example/manifest.json'}});
-  f.disk.cores[sha(code(6))]=code(6);f.disk.cores[sha(code(7))]=code(7);
-  f.disk.state={schema:1,active:meta(7),previous:meta(6),pending:null,booting:null,rejected:[]};
-  const again=meta(8,code(6));
+  f.disk.cores[sha(code(7))]=code(7);
+  f.disk.state={schema:1,active:meta(7),previous:null,pending:null,booting:null,rejected:[]};
+  const again=meta(8,code(7));
   const u=f.launch();u.ready();
-  u.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...again,url:'https://updates.example/8/hook.js'}):code(6)));
+  u.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...again,url:'https://updates.example/8/hook.js'}):code(7)));
   assert.equal(f.disk.state.pending.revision,8);
   if(mode==='throw'){f.fail=true;f.launch();f.fail=false;}else for(let i=0;i<3;i++)f.launch();
-  const v=f.launch();v.ready();assert.equal(f.loaded.at(-1),code(7),mode);
-  assert(!f.disk.state.rejected.includes(sha(code(6))));assert.deepEqual(f.disk.state.failedReleases,[sha(code(6))+':8']);
+  const v=f.launch();v.ready();assert.equal(f.loaded.at(-1),code(7),mode);assert.equal(f.disk.state.active.revision,7);
+  assert(!f.disk.state.rejected.includes(sha(code(7))));assert.deepEqual(f.disk.state.failedReleases,[sha(code(7))+':8']);
   let asked=0;v.check((asking,cb)=>{asked++;cb(200,JSON.stringify({...again,url:'https://updates.example/8/hook.js'}));});
   assert.equal(asked,1,mode);assert.equal(f.disk.state.pending,null);
+ }
+}
+{
+ // A fallback to previous that throws or hangs ends on the APK core, as it
+ // always did (also when previous is the same file as an inbox test).
+ for(const mode of ['throw','kill']){
+  const f=fixture();f.disk.cores[sha(code(6))]=code(6);
+  f.disk.state={schema:1,active:meta(7),previous:meta(6),pending:null,booting:null,rejected:[]};
+  if(mode==='throw'){f.fail=true;f.launch();f.fail=false;}else for(let i=0;i<3;i++)f.launch();
+  f.launch().ready();assert.equal(f.loaded.at(-1),code(5),mode);
+  const g=fixture({config:{allowLocalUpdates:false}});g.disk.cores[sha(code(6))]=code(6);
+  g.disk.state={schema:1,active:sign({...unsignedMeta(9,code(6)),signedFor:'inbox'}),previous:meta(6),pending:null,booting:null,rejected:[]};
+  if(mode==='throw'){g.fail=true;g.launch();g.fail=false;}else for(let i=0;i<3;i++)g.launch();
+  g.launch().ready();assert.equal(g.loaded.at(-1),code(5),'inbox '+mode);assert.equal(g.disk.state.booting,null);
  }
 }
 {

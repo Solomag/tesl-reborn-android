@@ -74,8 +74,13 @@ function createRebornUpdater(io, embedded) {
     const key = `${meta.sha256}:${meta.revision}`, list = Array.isArray(state.failedReleases) ? state.failedReleases : [];
     if (!list.includes(key)) state.failedReleases = list.concat(key).slice(-16);
   }
+  // The running file: a trial of the same bytes (a test of the release's
+  // file, the release of a tested build) failing does not make it bad.
   function proven(hash) {
-    return [state.active, state.previous, embedded.meta].some(m => m && m.sha256 === hash);
+    return !!state.active && state.active.sha256 === hash;
+  }
+  function failedBefore(meta) {
+    return Array.isArray(state.failedReleases) && state.failedReleases.includes(`${meta.sha256}:${meta.revision}`);
   }
   function inboxStaged() {
     return Array.isArray(state.inboxStaged) ? state.inboxStaged : [];
@@ -130,8 +135,7 @@ function createRebornUpdater(io, embedded) {
   }
   function wanted(meta) {
     const clean = validate(meta);
-    return clean.revision > floor(clean.signedFor === "inbox") && !state.rejected.includes(clean.sha256) &&
-      !(Array.isArray(state.failedReleases) && state.failedReleases.includes(`${clean.sha256}:${clean.revision}`));
+    return clean.revision > floor(clean.signedFor === "inbox") && !state.rejected.includes(clean.sha256) && !failedBefore(clean);
   }
   function stage(meta, code, inbox) {
     const clean = validate(meta);
@@ -159,7 +163,7 @@ function createRebornUpdater(io, embedded) {
       // A file that already reached ready() (the same bytes as a test or a
       // release of the tested build) is not proven bad by a killed trial.
       if (!proven(state.booting)) reject(state.booting);
-      else failed(state.pending && state.pending.sha256 === state.booting ? state.pending : null);
+      else failed([state.pending, state.previous].find(m => m && m.sha256 === state.booting));
       state.pending = null;
       state.booting = null;
       state.bootTries = 0;
@@ -187,6 +191,7 @@ function createRebornUpdater(io, embedded) {
           // Inbox tests run only while local updates are on.
           if (clean.signedFor === "inbox" && !config.allowLocalUpdates) continue;
           if (state.rejected.includes(clean.sha256)) continue;
+          if (candidate !== state.active && failedBefore(clean)) continue;
           // The launcher (PrelaunchUpdater) stages without checking the
           // signature; active and previous were pending once and checked then.
           if (candidate === state.pending) checkSignature(clean);
