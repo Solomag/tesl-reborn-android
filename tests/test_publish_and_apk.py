@@ -90,6 +90,8 @@ class PublishingTest(unittest.TestCase):
             prepare(code, 25, 'test-25', 'https://example.com/updates', 'test', root)
             with self.assertRaisesRegex(ValueError, 'HTTPS'):
                 prepare(code, 26, 'test-26', 'http://example.com/updates', 'test', root)
+            with self.assertRaisesRegex(ValueError, 'HTTPS'):
+                prepare(code, 26, 'test-26', 'https://example.com/updates/./x', 'test', root)
 
     def test_unreferenced_payloads_are_removed(self):
         with tempfile.TemporaryDirectory() as tmp:

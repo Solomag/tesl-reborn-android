@@ -735,6 +735,16 @@ function createRebornUpdater(io, embedded) {
       save();
       report("rolled-back", `The trial hook did not finish initialization ${TRIALS} times`);
     }
+    // Local updates turned off under a running test: the release it replaced
+    // (previous, which reached ready() as active) is the active file again,
+    // not a trial that killed starts could reject.
+    if (!config.safeMode && !config.allowLocalUpdates && state.active && state.active.signedFor === "inbox" &&
+        state.previous && state.previous.signedFor !== "inbox" &&
+        !state.rejected.includes(state.previous.sha256) && !failedBefore(state.previous)) {
+      state.active = state.previous;
+      state.previous = null;
+      save();
+    }
     if (!config.safeMode && config.allowLocalUpdates) {
       try {
         const local = io.readJSON("inboxManifest", 32768);

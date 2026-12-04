@@ -331,7 +331,8 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
 }
 {
  // A fallback to previous that throws or hangs ends on the APK core, as it
- // always did (also when previous is the same file as an inbox test).
+ // always did. With local updates turned off under a test, the release it
+ // replaced is active again: neither a throw nor killed starts reject it.
  for(const mode of ['throw','kill']){
   const f=fixture();f.disk.cores[sha(code(6))]=code(6);
   f.disk.state={schema:1,active:meta(7),previous:meta(6),pending:null,booting:null,rejected:[]};
@@ -340,7 +341,13 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
   const g=fixture({config:{allowLocalUpdates:false}});g.disk.cores[sha(code(6))]=code(6);
   g.disk.state={schema:1,active:sign({...unsignedMeta(9,code(6)),signedFor:'inbox'}),previous:meta(6),pending:null,booting:null,rejected:[]};
   if(mode==='throw'){g.fail=true;g.launch();g.fail=false;}else for(let i=0;i<3;i++)g.launch();
-  g.launch().ready();assert.equal(g.loaded.at(-1),code(5),'inbox '+mode);assert.equal(g.disk.state.booting,null);
+  g.launch().ready();assert.equal(g.loaded.at(-1),code(6),'inbox '+mode);assert.equal(g.disk.state.booting,null);
+  assert.equal(g.disk.state.active.revision,6);assert.equal(g.disk.state.active.signedFor,undefined);
+  const h=fixture({config:{allowLocalUpdates:false}});h.disk.cores[sha(code(6))]=code(6);h.disk.cores[sha(code(100))]=code(100);
+  h.disk.state={schema:1,active:sign({...unsignedMeta(100),signedFor:'inbox'}),previous:meta(6),pending:null,booting:null,rejected:[]};
+  if(mode==='throw'){h.fail=true;h.launch();h.fail=false;}else for(let i=0;i<3;i++)h.launch();
+  h.launch().ready();assert.equal(h.loaded.at(-1),code(6),'test off '+mode);
+  assert.deepEqual(h.disk.state.rejected,[]);assert.equal(h.disk.state.active.revision,6);
  }
 }
 {
