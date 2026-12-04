@@ -633,6 +633,9 @@ function createRebornUpdater(io, embedded) {
   }
   // The launcher cannot check signatures: it skips a manifest whose exact
   // signature failed here (only that copy, so the real release still comes).
+  function proven(hash) {
+    return [state.active, state.previous, embedded.meta].some(m => m && m.sha256 === hash);
+  }
   function inboxStaged() {
     return Array.isArray(state.inboxStaged) ? state.inboxStaged : [];
   }
@@ -711,7 +714,9 @@ function createRebornUpdater(io, embedded) {
     // (a forced stop, Android under the lock screen) rather than broken: it
     // is rejected only after TRIALS starts in a row without ready().
     if (state.booting && (state.bootTries || 1) >= TRIALS) {
-      reject(state.booting);
+      // A file that already reached ready() (the same bytes as a test or a
+      // release of the tested build) is not proven bad by a killed trial.
+      if (!proven(state.booting)) reject(state.booting);
       state.pending = null;
       state.booting = null;
       state.bootTries = 0;
@@ -780,7 +785,7 @@ function createRebornUpdater(io, embedded) {
       // second hook in the same process. Recovery occurs on the next launch.
       // A hook that throws is broken, not interrupted: no further tries.
       if (trial) {
-        reject(selected.sha256);
+        if (!proven(selected.sha256)) reject(selected.sha256);
         if (state.pending && state.pending.sha256 === selected.sha256) state.pending = null;
         state.booting = null;
         state.bootTries = 0;

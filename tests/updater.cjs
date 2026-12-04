@@ -301,6 +301,17 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
   assert.equal(f.disk.state.pending,null,`test ${20+i} not staged again`);assert.equal(f.loaded.at(-1),code(10));}
 }
 {
+ // Killed starts of a test of the active release's file do not reject that
+ // working file.
+ const f=fixture({config:{allowLocalUpdates:true,feedUrl:'https://updates.example/manifest.json'}});
+ f.disk.cores[sha(code(6))]=code(6);
+ f.disk.state={schema:1,active:meta(6),previous:null,pending:null,booting:null,rejected:[]};
+ f.disk.inboxManifest=sign({...unsignedMeta(7,code(6)),signedFor:'inbox'});f.disk.inbox=code(6);
+ for(let i=0;i<4;i++)f.launch();
+ assert(!f.disk.state.rejected.includes(sha(code(6))),'a working file is not rejected');
+ assert.equal(f.loaded.at(-1),code(6));assert.equal(f.disk.state.active.revision,6);
+}
+{
  // A release that failed to read once and fell back to previous comes again.
  const f=fixture({config:{feedUrl:'https://updates.example/manifest.json'}});
  f.disk.cores[sha(code(6))]=code(6);
