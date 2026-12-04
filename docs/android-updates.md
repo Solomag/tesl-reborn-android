@@ -47,7 +47,9 @@ Patches are published to the test and stable channels in this repository with
 A local `tesl-reborn-updater.json` in the game's external files directory can
 override `enabled`, `feedUrl`, `safeMode` and `allowLocalUpdates`. With
 `allowLocalUpdates`, a `manifest.json` and `hook.js` in `tesl-reborn-inbox/`
-next to it are installed on the next start (for testing on a device).
+next to it are installed on the next start (for testing on a device). The
+manifest must be signed as an inbox test, and each file is staged once; see
+[release-channels.md](release-channels.md#release-key).
 
 After core initialization the client checks once per launch. A compatible
 newer core is verified by byte count and SHA-256 and stored in private app
@@ -58,9 +60,11 @@ frames for 15 s without a gap (or after a minute with no frame reports at
 all); a patch that breaks the start is rolled back after three tries. Safe mode uses the embedded
 core. A newer APK will not select a cached core older than its bundled version.
 
-The update channel is trusted to publish executable hooks. SHA-256 detects
-corruption; it is not a signature independent of the channel. This release does
-not implement an authenticated release-signing scheme or an in-game channel UI.
+From APK level 4 every core manifest is signed with the release key (ed25519)
+and checked before the payload is downloaded, and feeds are limited to this
+project's allowlist (`allowedFeeds`); SHA-256 then ties the payload to the
+signed manifest. Key handling and inbox signing are in
+[release-channels.md](release-channels.md#release-key).
 
 ## OBB and languages
 

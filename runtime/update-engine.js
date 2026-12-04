@@ -172,8 +172,11 @@ function createRebornUpdater(io, embedded) {
     }
     // Local updates turned off under a running test: the release it replaced
     // (previous, which reached ready() as active) is the active file again,
-    // not a trial that killed starts could reject.
+    // not a trial that killed starts could reject. A pending release of the
+    // test's file runs first: while the test is active, its failure only marks
+    // that entry (proven), and the next start promotes.
     if (!config.safeMode && !config.allowLocalUpdates && state.active && state.active.signedFor === "inbox" &&
+        !(state.pending && state.pending.signedFor !== "inbox" && state.pending.sha256 === state.active.sha256) &&
         state.previous && state.previous.signedFor !== "inbox" &&
         !state.rejected.includes(state.previous.sha256) && !failedBefore(state.previous)) {
       state.active = state.previous;

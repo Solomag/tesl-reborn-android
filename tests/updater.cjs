@@ -348,6 +348,14 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
   if(mode==='throw'){h.fail=true;h.launch();h.fail=false;}else for(let i=0;i<3;i++)h.launch();
   h.launch().ready();assert.equal(h.loaded.at(-1),code(6),'test off '+mode);
   assert.deepEqual(h.disk.state.rejected,[]);assert.equal(h.disk.state.active.revision,6);
+  // A release of the test's file staged before local updates went off: its
+  // failure marks only that entry, then the replaced release is active.
+  const k=fixture({config:{allowLocalUpdates:false}});k.disk.cores[sha(code(6))]=code(6);k.disk.cores[sha(code(100))]=code(100);
+  k.disk.state={schema:1,active:sign({...unsignedMeta(100),signedFor:'inbox'}),previous:meta(6),pending:meta(101,code(100)),booting:null,rejected:[]};
+  if(mode==='throw'){k.fail=true;k.launch();k.fail=false;}else for(let i=0;i<3;i++)k.launch();
+  const kv=k.launch();kv.ready();assert.equal(k.loaded.at(-1),code(6),'pending test file '+mode);
+  assert.deepEqual(k.disk.state.rejected,[]);assert.deepEqual(k.disk.state.failedReleases,[sha(code(100))+':101']);
+  assert.equal(kv.stage(meta(102,code(100)),code(100)),true,'a later release of the file still comes');
  }
 }
 {
