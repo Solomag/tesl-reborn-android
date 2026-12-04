@@ -94,6 +94,8 @@ public class PrelaunchTest {
   // ...but the release it replaced still counts: no download of what the phone has.
   File underTest=dir(root,"undertest");PackInstaller.writeJson(state(underTest),new JSONObject().put("schema",1).put("rejected",new JSONArray()).put("previous",meta(51)).put("active",meta(52).put("signature","00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000").put("signedFor","inbox")));
   if(!PrelaunchUpdater.offer(underTest,config(),meta(49),transport(manifest(),code),new PrelaunchUpdater.Cancellation()).status.equals("up-to-date"))throw new AssertionError("Release under the inbox test offered again");
+  File failedRelease=dir(root,"failedrelease");PackInstaller.writeJson(state(failedRelease),new JSONObject().put("schema",1).put("rejected",new JSONArray()).put("failedReleases",new JSONArray().put(meta(51).getString("sha256")+":51")));
+  if(!PrelaunchUpdater.offer(failedRelease,config(),meta(49),transport(manifest(),code),new PrelaunchUpdater.Cancellation()).status.equals("rejected"))throw new AssertionError("Failed release offered again");
   JSONObject bad=manifest().put("signature","xyz");reject(()->PrelaunchUpdater.check(dir(root,"badsig"),config(),meta(49),transport(bad,code),new PrelaunchUpdater.Cancellation(),s->{}));
   PackInstaller.writeJson(new File(root,"embedded.json"),meta(49));
   try(FileOutputStream out=new FileOutputStream(new File(root,"embedded.js"))){out.write(code);}

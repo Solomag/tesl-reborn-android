@@ -170,6 +170,9 @@ public final class PrelaunchUpdater {
     if(integer(clean,"revision")<=floor)return new Offer("up-to-date",clean,null);
     JSONArray rejected=state.getJSONArray("rejected");String hash=clean.getString("sha256");
     for(int i=0;i<rejected.length();i++)if(hash.equals(rejected.optString(i)))return new Offer("rejected",clean,null);
+    // A file that worked before but failed under this revision (update-engine.js failed()).
+    JSONArray failed=state.optJSONArray("failedReleases");String entry=hash+":"+integer(clean,"revision");
+    if(failed!=null)for(int i=0;i<failed.length();i++)if(entry.equals(failed.optString(i)))return new Offer("rejected",clean,null);
     // A local inbox test is never a release; the loader would drop it.
     if(!clean.has("signature")||remote.has("signedFor"))return new Offer("unsigned",clean,null);
     // The loader found this exact signature wrong (it checks; this side

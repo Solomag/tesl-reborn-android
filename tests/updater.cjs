@@ -312,6 +312,24 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
  assert.equal(f.loaded.at(-1),code(6));assert.equal(f.disk.state.active.revision,6);
 }
 {
+ // A working file republished under a new revision that then fails (throws
+ // or is killed) is not fetched again; the file itself stays usable.
+ for(const mode of ['throw','kill']){
+  const f=fixture({config:{feedUrl:'https://updates.example/manifest.json'}});
+  f.disk.cores[sha(code(6))]=code(6);f.disk.cores[sha(code(7))]=code(7);
+  f.disk.state={schema:1,active:meta(7),previous:meta(6),pending:null,booting:null,rejected:[]};
+  const again=meta(8,code(6));
+  const u=f.launch();u.ready();
+  u.check((asking,cb)=>cb(200,asking.endsWith('manifest.json')?JSON.stringify({...again,url:'https://updates.example/8/hook.js'}):code(6)));
+  assert.equal(f.disk.state.pending.revision,8);
+  if(mode==='throw'){f.fail=true;f.launch();f.fail=false;}else for(let i=0;i<3;i++)f.launch();
+  const v=f.launch();v.ready();assert.equal(f.loaded.at(-1),code(7),mode);
+  assert(!f.disk.state.rejected.includes(sha(code(6))));assert.deepEqual(f.disk.state.failedReleases,[sha(code(6))+':8']);
+  let asked=0;v.check((asking,cb)=>{asked++;cb(200,JSON.stringify({...again,url:'https://updates.example/8/hook.js'}));});
+  assert.equal(asked,1,mode);assert.equal(f.disk.state.pending,null);
+ }
+}
+{
  // A release that failed to read once and fell back to previous comes again.
  const f=fixture({config:{feedUrl:'https://updates.example/manifest.json'}});
  f.disk.cores[sha(code(6))]=code(6);

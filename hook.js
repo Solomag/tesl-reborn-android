@@ -633,6 +633,12 @@ function createRebornUpdater(io, embedded) {
   }
   // The launcher cannot check signatures: it skips a manifest whose exact
   // signature failed here (only that copy, so the real release still comes).
+  // That entry (file and revision) is not taken again; the file stays usable.
+  function failed(meta) {
+    if (!meta || typeof meta.sha256 !== "string") return;
+    const key = `${meta.sha256}:${meta.revision}`, list = Array.isArray(state.failedReleases) ? state.failedReleases : [];
+    if (!list.includes(key)) state.failedReleases = list.concat(key).slice(-16);
+  }
   function proven(hash) {
     return [state.active, state.previous, embedded.meta].some(m => m && m.sha256 === hash);
   }
@@ -689,7 +695,8 @@ function createRebornUpdater(io, embedded) {
   }
   function wanted(meta) {
     const clean = validate(meta);
-    return clean.revision > floor(clean.signedFor === "inbox") && !state.rejected.includes(clean.sha256);
+    return clean.revision > floor(clean.signedFor === "inbox") && !state.rejected.includes(clean.sha256) &&
+      !(Array.isArray(state.failedReleases) && state.failedReleases.includes(`${clean.sha256}:${clean.revision}`));
   }
   function stage(meta, code, inbox) {
     const clean = validate(meta);
@@ -717,6 +724,7 @@ function createRebornUpdater(io, embedded) {
       // A file that already reached ready() (the same bytes as a test or a
       // release of the tested build) is not proven bad by a killed trial.
       if (!proven(state.booting)) reject(state.booting);
+      else failed(state.pending && state.pending.sha256 === state.booting ? state.pending : null);
       state.pending = null;
       state.booting = null;
       state.bootTries = 0;
@@ -786,6 +794,7 @@ function createRebornUpdater(io, embedded) {
       // A hook that throws is broken, not interrupted: no further tries.
       if (trial) {
         if (!proven(selected.sha256)) reject(selected.sha256);
+        else failed(selected);
         if (state.pending && state.pending.sha256 === selected.sha256) state.pending = null;
         state.booting = null;
         state.bootTries = 0;
