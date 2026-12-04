@@ -356,6 +356,13 @@ console.log('PASS: unreadable cached patch kept, corrupted one rejected');
   const kv=k.launch();kv.ready();assert.equal(k.loaded.at(-1),code(6),'pending test file '+mode);
   assert.deepEqual(k.disk.state.rejected,[]);assert.deepEqual(k.disk.state.failedReleases,[sha(code(100))+':101']);
   assert.equal(kv.stage(meta(102,code(100)),code(100)),true,'a later release of the file still comes');
+  // The same with a mis-signed release of the test's file pending: dropped,
+  // then the replaced release is active (a throw does not reject it).
+  const m=fixture({config:{allowLocalUpdates:false}});m.disk.cores[sha(code(6))]=code(6);m.disk.cores[sha(code(100))]=code(100);
+  m.disk.state={schema:1,active:sign({...unsignedMeta(100),signedFor:'inbox'}),previous:meta(6),pending:{...meta(101,code(100)),signature:'00'.repeat(64)},booting:null,rejected:[]};
+  if(mode==='throw'){m.fail=true;m.launch();m.fail=false;}else for(let i=0;i<3;i++)m.launch();
+  m.launch().ready();assert.equal(m.loaded.at(-1),code(6),'bad pending '+mode);
+  assert.deepEqual(m.disk.state.rejected,[]);assert.equal(m.disk.state.active.revision,6);
  }
 }
 {

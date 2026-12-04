@@ -735,19 +735,6 @@ function createRebornUpdater(io, embedded) {
       save();
       report("rolled-back", `The trial hook did not finish initialization ${TRIALS} times`);
     }
-    // Local updates turned off under a running test: the release it replaced
-    // (previous, which reached ready() as active) is the active file again,
-    // not a trial that killed starts could reject. A pending release of the
-    // test's file runs first: while the test is active, its failure only marks
-    // that entry (proven), and the next start promotes.
-    if (!config.safeMode && !config.allowLocalUpdates && state.active && state.active.signedFor === "inbox" &&
-        !(state.pending && state.pending.signedFor !== "inbox" && state.pending.sha256 === state.active.sha256) &&
-        state.previous && state.previous.signedFor !== "inbox" &&
-        !state.rejected.includes(state.previous.sha256) && !failedBefore(state.previous)) {
-      state.active = state.previous;
-      state.previous = null;
-      save();
-    }
     if (!config.safeMode && config.allowLocalUpdates) {
       try {
         const local = io.readJSON("inboxManifest", 32768);
@@ -775,6 +762,17 @@ function createRebornUpdater(io, embedded) {
           if (candidate === state.pending) checkSignature(clean);
           readCore(clean);
           selected = clean;
+          // Local updates turned off under a running test: the release it
+          // replaced (previous, which reached ready() as active) is the active
+          // file again, not a trial that killed starts could reject. Decided
+          // here, once pending ran or was dropped: a failing release of the
+          // test's file then only marks that entry, as the test was active.
+          if (candidate === state.previous && state.active && state.active.signedFor === "inbox" &&
+              !config.allowLocalUpdates && clean.signedFor !== "inbox") {
+            state.active = state.previous;
+            state.previous = null;
+            save();
+          }
           // Any fallback to previous is also a trial, committed only by ready().
           // A release of the same file as the running test is a new entry too.
           trial = !state.active || selected.sha256 !== state.active.sha256 || selected.revision !== state.active.revision ||
