@@ -57,8 +57,9 @@ the private key from `TESL_CORE_SIGNING_KEY` or
 - A local inbox test (`tesl-reborn-inbox/manifest.json`) needs a signed
   manifest too: `python tools/core_signing.py sign path/to/manifest.json`.
   It is signed as an inbox test (`signedFor`), which no feed can pass on.
-  Each inbox file runs once and does not hold back releases; to test again,
-  give it a new revision.
+  Each inbox file is staged once: it then stays in use until a newer release
+  comes or local updates are turned off, and it does not hold back releases.
+  To stage it again, give it a new revision.
 - A manifest whose signature the loader finds wrong is remembered by that
   exact signature (`badSignatures` in state.json): the launcher does not
   fetch it again, and a correctly signed copy of the same file still comes.
