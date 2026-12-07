@@ -15,7 +15,7 @@ assert(!c.redactLog('{"password":"TRUNCATED_SECRET' + String.fromCharCode(92)).i
 assert(!c.redactLog('Authorization: Basic SECRET\nX-Session-Token: SECRET').includes('SECRET'));
 assert.equal(c.redactLog('auto login as Someone'),'auto login as [omitted]');
 // Other secret and account keys, and JSON logged inside a string.
-for (const key of ['newPassword','currentPassword','authCode','username','email','sessionToken'])
+for (const key of ['newPassword','currentPassword','authCode','username','email','sessionToken','deviceId','device_id','deviceUniqueIdentifier','fingerprint'])
  assert(!c.redactLog(JSON.stringify({[key]:'LEAKED_VALUE',ok:1})).includes('LEAKED_VALUE'),key);
 assert(!c.redactLog(JSON.stringify(JSON.stringify({sessionToken:'LEAKED_VALUE'}))).includes('LEAKED_VALUE'),'escaped JSON');
 {const s=c.redactLog(JSON.stringify(JSON.stringify({password:'ab"TAIL\\x',other:'KEEP'})));

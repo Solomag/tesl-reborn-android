@@ -90,7 +90,7 @@ public class InstallerTest {
     DiagnosticsArchive.reportFile(report.getParentFile(),report.getName());
     { // Other secret/account keys, and JSON logged inside a string (quote 34, backslash 92).
       char q=34,b=92;String esc=""+b+q;
-      for(String k:new String[]{"newPassword","authCode","username","email"})
+      for(String k:new String[]{"newPassword","authCode","username","email","deviceId","fingerprint"})
         if(DiagnosticsArchive.redact("{"+q+k+q+":"+q+"LEAK"+q+"}").contains("LEAK"))throw new AssertionError("Unredacted "+k);
       if(DiagnosticsArchive.redact("{"+esc+"sessionToken"+esc+":"+esc+"LEAK"+esc+"}").contains("LEAK"))throw new AssertionError("Escaped JSON token");
       if(!DiagnosticsArchive.redact("{"+q+"gameVersionCode"+q+":11009}").contains("11009"))throw new AssertionError("Plain field redacted");

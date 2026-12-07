@@ -22,8 +22,8 @@ public final class DiagnosticsArchive {
         // Any key naming a secret or the account (as hook/00 redactLog), then
         // the same inside JSON that was logged as a string (\"token\":\"...).
         // Key length capped and possessive loops: no backtracking, no stack overflow on long values; escaped values read escape by escape.
-        .replaceAll("(?i)(\"[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|cookie|auth_?code|username|email)[A-Za-z_-]{0,40}\"\\s*:\\s*\")(?:[^\"\\\\]++|\\\\[\\s\\S])*+(?:\"|\\\\?$)", "$1[REDACTED]\"")
-        .replaceAll("(?i)(\\\\\"[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|cookie|auth_?code|username|email)[A-Za-z_-]{0,40}\\\\\"\\s*:\\s*\\\\\")(?:\\\\\\\\(?:\\\\\\\\|\\\\\"|\\\\[^\\\\\"]|[^\\\\])|\\\\[^\\\\\"]|[^\\\\]++)*+(?=\\\\\"|\\\\*$)", "$1[REDACTED]")
+        .replaceAll("(?i)(\"[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|cookie|auth_?code|username|email|device_?id|deviceUniqueIdentifier|fingerprint)[A-Za-z_-]{0,40}\"\\s*:\\s*\")(?:[^\"\\\\]++|\\\\[\\s\\S])*+(?:\"|\\\\?$)", "$1[REDACTED]\"")
+        .replaceAll("(?i)(\\\\\"[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|cookie|auth_?code|username|email|device_?id|deviceUniqueIdentifier|fingerprint)[A-Za-z_-]{0,40}\\\\\"\\s*:\\s*\\\\\")(?:\\\\\\\\(?:\\\\\\\\|\\\\\"|\\\\[^\\\\\"]|[^\\\\])|\\\\[^\\\\\"]|[^\\\\]++)*+(?=\\\\\"|\\\\*$)", "$1[REDACTED]")
         .replaceAll("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
         .replaceAll("(?im)((?:authorization|cookie|x-session-token)\\s*:\\s*)[^\\r\\n]*", "$1[REDACTED]")
         .replaceAll("(?i)((?:password|token|sessionToken|access_token|refresh_token|secret)\\s*=\\s*)[^&\\s\"']+", "$1[REDACTED]")

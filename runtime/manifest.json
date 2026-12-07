@@ -6,8 +6,8 @@
   "abi": "arm64-v8a",
   "revision": 326,
   "version": "android-326-device-login-fallback",
-  "bytes": 661913,
-  "sha256": "0b10961e9c2f26238282888e54971fbc4fb22c2c216864e194eb2f03ce63f066",
+  "bytes": 662005,
+  "sha256": "7e4a6e9b7f11062492d9afff5fc8a8eda5eef31a261489eefae5ab91d915ad66",
   "resources": [
     {
       "name": "people.json",
@@ -20,5 +20,5 @@
       "bytes": 748977
     }
   ],
-  "sourceSha256": "3d80cb028316733fe5588c34d9c70d5df9657975c7d1e01f3151740ac4c5dd8a"
+  "sourceSha256": "ad221a779c5b7e2221be950be4bfec74e70f7568c04b0c0dd4084efa5d109d80"
 }
