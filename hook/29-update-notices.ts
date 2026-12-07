@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "Up to date with Reborn 1.4.0-beta: the game now reports the new Reborn version to the server, so this release's matchmaking, quest and card fixes apply to Android too.",
-    ru: "Обновлено до Reborn 1.4.0-beta: игра сообщает серверу новую версию Reborn, так что исправления подбора соперников, заданий и карт из этого выпуска действуют и на Android.",
-    de: "Auf dem Stand von Reborn 1.4.0-beta: Das Spiel meldet dem Server die neue Reborn-Version, damit die Korrekturen an Spielersuche, Quests und Karten auch auf Android gelten.",
-    es: "Al día con Reborn 1.4.0-beta: el juego informa al servidor de la nueva versión de Reborn, así que las mejoras de emparejamiento, misiones y cartas también se aplican en Android.",
-    fr: "À jour avec Reborn 1.4.0-beta : le jeu annonce la nouvelle version de Reborn au serveur, donc les corrections de matchmaking, de quêtes et de cartes s’appliquent aussi sur Android.",
-    it: "Aggiornato a Reborn 1.4.0-beta: il gioco comunica al server la nuova versione di Reborn, così le correzioni a matchmaking, missioni e carte valgono anche su Android.",
-    pl: "Zgodne z Reborn 1.4.0-beta: gra zgłasza serwerowi nową wersję Reborn, więc poprawki dobierania graczy, zadań i kart działają też na Androidzie.",
-    pt: "Atualizado para o Reborn 1.4.0-beta: o jogo informa ao servidor a nova versão do Reborn, então as correções de pareamento, missões e cartas valem também no Android.",
-    tr: "Reborn 1.4.0-beta ile güncel: oyun sunucuya yeni Reborn sürümünü bildirir, böylece bu sürümdeki eşleştirme, görev ve kart düzeltmeleri Android'de de geçerli olur.",
-    zh: "已更新至 Reborn 1.4.0-beta：游戏会向服务器报告新的 Reborn 版本，本次的匹配、任务和卡牌修复同样适用于 Android。"
+    en: "Collection search from Reborn 1.4.0: words find names, text, types and keywords; #guard keyword, @wolf type, $hlaalu class or house, /gw initials, -word excludes. The first search takes a moment.",
+    ru: "Поиск по коллекции из Reborn 1.4.0: слова ищут по имени, тексту, типам и ключевым словам; #guard — ключевое слово, @wolf — тип, $hlaalu — класс или дом, /gw — первые буквы, -слово исключает. Первый поиск занимает пару секунд.",
+    de: "Sammlungssuche aus Reborn 1.4.0: Wörter finden Namen, Text, Typen und Schlüsselwörter; #guard Schlüsselwort, @wolf Typ, $hlaalu Klasse oder Haus, /gw Anfangsbuchstaben, -Wort schließt aus. Die erste Suche dauert einen Moment.",
+    es: "Búsqueda de colección de Reborn 1.4.0: las palabras buscan nombre, texto, tipos y palabras clave; #guard palabra clave, @wolf tipo, $hlaalu clase o casa, /gw iniciales, -palabra excluye. La primera búsqueda tarda un momento.",
+    fr: "Recherche de collection de Reborn 1.4.0 : les mots cherchent nom, texte, types et mots-clés ; #guard mot-clé, @wolf type, $hlaalu classe ou maison, /gw initiales, -mot exclut. La première recherche prend un instant.",
+    it: "Ricerca nella collezione di Reborn 1.4.0: le parole cercano nome, testo, tipi e parole chiave; #guard parola chiave, @wolf tipo, $hlaalu classe o casata, /gw iniziali, -parola esclude. La prima ricerca richiede un attimo.",
+    pl: "Wyszukiwanie w kolekcji z Reborn 1.4.0: słowa szukają w nazwie, tekście, typach i słowach kluczowych; #guard słowo kluczowe, @wolf typ, $hlaalu klasa lub ród, /gw inicjały, -słowo wyklucza. Pierwsze wyszukiwanie chwilę trwa.",
+    pt: "Busca na coleção do Reborn 1.4.0: palavras procuram nome, texto, tipos e palavras-chave; #guard palavra-chave, @wolf tipo, $hlaalu classe ou casa, /gw iniciais, -palavra exclui. A primeira busca leva um instante.",
+    tr: "Reborn 1.4.0 koleksiyon araması: kelimeler ad, metin, tür ve anahtar kelimelerde arar; #guard anahtar kelime, @wolf tür, $hlaalu sınıf veya hane, /gw baş harfler, -kelime hariç tutar. İlk arama biraz sürer.",
+    zh: "来自 Reborn 1.4.0 的收藏搜索：按名称、描述、类型和关键词查找；#guard 关键词，@wolf 类型，$hlaalu 职业或家族，/gw 首字母，-词 表示排除。首次搜索需要片刻。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
