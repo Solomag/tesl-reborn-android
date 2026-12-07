@@ -13167,16 +13167,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "Up to date with Reborn 1.4.0-beta: the game now reports the new Reborn version to the server, so this release's matchmaking, quest and card fixes apply to Android too.",
-    ru: "\u041E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u043E \u0434\u043E Reborn 1.4.0-beta: \u0438\u0433\u0440\u0430 \u0441\u043E\u043E\u0431\u0449\u0430\u0435\u0442 \u0441\u0435\u0440\u0432\u0435\u0440\u0443 \u043D\u043E\u0432\u0443\u044E \u0432\u0435\u0440\u0441\u0438\u044E Reborn, \u0442\u0430\u043A \u0447\u0442\u043E \u0438\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F \u043F\u043E\u0434\u0431\u043E\u0440\u0430 \u0441\u043E\u043F\u0435\u0440\u043D\u0438\u043A\u043E\u0432, \u0437\u0430\u0434\u0430\u043D\u0438\u0439 \u0438 \u043A\u0430\u0440\u0442 \u0438\u0437 \u044D\u0442\u043E\u0433\u043E \u0432\u044B\u043F\u0443\u0441\u043A\u0430 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u044E\u0442 \u0438 \u043D\u0430 Android.",
-    de: "Auf dem Stand von Reborn 1.4.0-beta: Das Spiel meldet dem Server die neue Reborn-Version, damit die Korrekturen an Spielersuche, Quests und Karten auch auf Android gelten.",
-    es: "Al d\xEDa con Reborn 1.4.0-beta: el juego informa al servidor de la nueva versi\xF3n de Reborn, as\xED que las mejoras de emparejamiento, misiones y cartas tambi\xE9n se aplican en Android.",
-    fr: "\xC0 jour avec Reborn 1.4.0-beta : le jeu annonce la nouvelle version de Reborn au serveur, donc les corrections de matchmaking, de qu\xEAtes et de cartes s\u2019appliquent aussi sur Android.",
-    it: "Aggiornato a Reborn 1.4.0-beta: il gioco comunica al server la nuova versione di Reborn, cos\xEC le correzioni a matchmaking, missioni e carte valgono anche su Android.",
-    pl: "Zgodne z Reborn 1.4.0-beta: gra zg\u0142asza serwerowi now\u0105 wersj\u0119 Reborn, wi\u0119c poprawki dobierania graczy, zada\u0144 i kart dzia\u0142aj\u0105 te\u017C na Androidzie.",
-    pt: "Atualizado para o Reborn 1.4.0-beta: o jogo informa ao servidor a nova vers\xE3o do Reborn, ent\xE3o as corre\xE7\xF5es de pareamento, miss\xF5es e cartas valem tamb\xE9m no Android.",
-    tr: "Reborn 1.4.0-beta ile g\xFCncel: oyun sunucuya yeni Reborn s\xFCr\xFCm\xFCn\xFC bildirir, b\xF6ylece bu s\xFCr\xFCmdeki e\u015Fle\u015Ftirme, g\xF6rev ve kart d\xFCzeltmeleri Android'de de ge\xE7erli olur.",
-    zh: "\u5DF2\u66F4\u65B0\u81F3 Reborn 1.4.0-beta\uFF1A\u6E38\u620F\u4F1A\u5411\u670D\u52A1\u5668\u62A5\u544A\u65B0\u7684 Reborn \u7248\u672C\uFF0C\u672C\u6B21\u7684\u5339\u914D\u3001\u4EFB\u52A1\u548C\u5361\u724C\u4FEE\u590D\u540C\u6837\u9002\u7528\u4E8E Android\u3002"
+    en: "Collection search from Reborn 1.4.0: words find names, text, types and keywords; #guard keyword, @wolf type, $hlaalu class or house, /gw initials, -word excludes. The first search takes a moment.",
+    ru: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u043A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u0438 \u0438\u0437 Reborn 1.4.0: \u0441\u043B\u043E\u0432\u0430 \u0438\u0449\u0443\u0442 \u043F\u043E \u0438\u043C\u0435\u043D\u0438, \u0442\u0435\u043A\u0441\u0442\u0443, \u0442\u0438\u043F\u0430\u043C \u0438 \u043A\u043B\u044E\u0447\u0435\u0432\u044B\u043C \u0441\u043B\u043E\u0432\u0430\u043C; #guard \u2014 \u043A\u043B\u044E\u0447\u0435\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E, @wolf \u2014 \u0442\u0438\u043F, $hlaalu \u2014 \u043A\u043B\u0430\u0441\u0441 \u0438\u043B\u0438 \u0434\u043E\u043C, /gw \u2014 \u043F\u0435\u0440\u0432\u044B\u0435 \u0431\u0443\u043A\u0432\u044B, -\u0441\u043B\u043E\u0432\u043E \u0438\u0441\u043A\u043B\u044E\u0447\u0430\u0435\u0442. \u041F\u0435\u0440\u0432\u044B\u0439 \u043F\u043E\u0438\u0441\u043A \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u043F\u0430\u0440\u0443 \u0441\u0435\u043A\u0443\u043D\u0434.",
+    de: "Sammlungssuche aus Reborn 1.4.0: W\xF6rter finden Namen, Text, Typen und Schl\xFCsselw\xF6rter; #guard Schl\xFCsselwort, @wolf Typ, $hlaalu Klasse oder Haus, /gw Anfangsbuchstaben, -Wort schlie\xDFt aus. Die erste Suche dauert einen Moment.",
+    es: "B\xFAsqueda de colecci\xF3n de Reborn 1.4.0: las palabras buscan nombre, texto, tipos y palabras clave; #guard palabra clave, @wolf tipo, $hlaalu clase o casa, /gw iniciales, -palabra excluye. La primera b\xFAsqueda tarda un momento.",
+    fr: "Recherche de collection de Reborn 1.4.0 : les mots cherchent nom, texte, types et mots-cl\xE9s ; #guard mot-cl\xE9, @wolf type, $hlaalu classe ou maison, /gw initiales, -mot exclut. La premi\xE8re recherche prend un instant.",
+    it: "Ricerca nella collezione di Reborn 1.4.0: le parole cercano nome, testo, tipi e parole chiave; #guard parola chiave, @wolf tipo, $hlaalu classe o casata, /gw iniziali, -parola esclude. La prima ricerca richiede un attimo.",
+    pl: "Wyszukiwanie w kolekcji z Reborn 1.4.0: s\u0142owa szukaj\u0105 w nazwie, tek\u015Bcie, typach i s\u0142owach kluczowych; #guard s\u0142owo kluczowe, @wolf typ, $hlaalu klasa lub r\xF3d, /gw inicja\u0142y, -s\u0142owo wyklucza. Pierwsze wyszukiwanie chwil\u0119 trwa.",
+    pt: "Busca na cole\xE7\xE3o do Reborn 1.4.0: palavras procuram nome, texto, tipos e palavras-chave; #guard palavra-chave, @wolf tipo, $hlaalu classe ou casa, /gw iniciais, -palavra exclui. A primeira busca leva um instante.",
+    tr: "Reborn 1.4.0 koleksiyon aramas\u0131: kelimeler ad, metin, t\xFCr ve anahtar kelimelerde arar; #guard anahtar kelime, @wolf t\xFCr, $hlaalu s\u0131n\u0131f veya hane, /gw ba\u015F harfler, -kelime hari\xE7 tutar. \u0130lk arama biraz s\xFCrer.",
+    zh: "\u6765\u81EA Reborn 1.4.0 \u7684\u6536\u85CF\u641C\u7D22\uFF1A\u6309\u540D\u79F0\u3001\u63CF\u8FF0\u3001\u7C7B\u578B\u548C\u5173\u952E\u8BCD\u67E5\u627E\uFF1B#guard \u5173\u952E\u8BCD\uFF0C@wolf \u7C7B\u578B\uFF0C$hlaalu \u804C\u4E1A\u6216\u5BB6\u65CF\uFF0C/gw \u9996\u5B57\u6BCD\uFF0C-\u8BCD \u8868\u793A\u6392\u9664\u3002\u9996\u6B21\u641C\u7D22\u9700\u8981\u7247\u523B\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
@@ -14833,6 +14833,437 @@ ${stack}`);
         }, "rdt settings toggle");
       }
     });
+  });
+  const COLLECTION_QUERY_PREFIXES = [
+    ["#", "keyword"],
+    ["k:", "keyword"],
+    ["@", "subtype"],
+    ["t:", "subtype"],
+    ["!", "mechanic"],
+    ["m:", "mechanic"],
+    ["/", "abbreviation"],
+    ["a:", "abbreviation"],
+    ["$", "class"],
+    ["c:", "class"]
+  ];
+  const COLLECTION_CLASSES = [
+    ["archer", [9, 12]],
+    ["assassin", [10, 12]],
+    ["battlemage", [9, 10]],
+    ["crusader", [9, 11]],
+    ["mage", [10, 11]],
+    ["monk", [11, 12]],
+    ["scout", [12, 13]],
+    ["sorcerer", [10, 13]],
+    ["spellsword", [11, 13]],
+    ["warrior", [9, 13]],
+    ["redoran", [9, 11, 13]],
+    ["telvanni", [10, 12, 13]],
+    ["hlaalu", [9, 11, 12]],
+    ["tribunal", [10, 11, 13]],
+    ["dagoth", [9, 10, 12]],
+    ["ebonheart", [9, 12, 13]],
+    ["daggerfall", [9, 10, 13]],
+    ["dominion", [10, 11, 12]],
+    ["guildsworn", [9, 10, 11]],
+    ["empire", [11, 12, 13]]
+  ];
+  function parseCollectionQuery(value) {
+    const terms = [];
+    for (const word of String(value || "").toLowerCase().split(" ")) {
+      const excluded = word.startsWith("-"), text = excluded ? word.slice(1) : word;
+      if (!text) continue;
+      let type = "term", start = 0;
+      for (const [prefix, kind] of COLLECTION_QUERY_PREFIXES)
+        if (text.startsWith(prefix)) {
+          type = kind;
+          start = prefix.length;
+          break;
+        }
+      terms.push({ excluded, keyword: text.slice(start), type });
+    }
+    return terms;
+  }
+  const someIn = (set, test) => {
+    for (const value of set) if (test(value)) return true;
+    return false;
+  };
+  function collectionCardMatches(terms, card, words) {
+    let meta = null;
+    const m = () => meta || (meta = card.meta());
+    const keyword = (q) => m().keywords.has(q) || someIn(m().keywords, (k) => k.indexOf(q) === 0);
+    const tokens = (q) => someIn(m().tokens, (t) => t.includes(q));
+    const subtype = (q) => m().subTypes.has(q) || someIn(m().subTypes, (s) => s.includes(q)) || card.subtypes.includes(84) && tokens(q);
+    const abbreviation = (q) => m().abbreviation === q;
+    function className(q) {
+      const entry = COLLECTION_CLASSES.find(([name]) => name.startsWith(q));
+      if (!entry) return false;
+      const wanted = entry[1];
+      return wanted.every((s) => card.subtypes.includes(s)) && card.subtypes.filter((s) => s >= 9 && s <= 14).length === wanted.length;
+    }
+    function term(q) {
+      if (card.premium && words.premium.includes(q)) return true;
+      if (card.unique && words.unique.includes(q)) return true;
+      if (words.isNew.includes(q) && card.isNew()) return true;
+      if (words.double.includes(q) && card.double()) return true;
+      if (abbreviation(q) || keyword(q)) return true;
+      if (q.length < 3) return false;
+      const x = m();
+      return x.name.includes(q) || x.description.includes(q) || x.icons.has(q) || subtype(q) || tokens(q);
+    }
+    const test = {
+      keyword,
+      subtype,
+      abbreviation,
+      term,
+      class: className,
+      mechanic: (q) => m().mechanics.has(q) || someIn(m().mechanics, (s) => s.includes(q))
+    };
+    for (const t of terms) if (test[t.type](t.keyword) === t.excluded) return false;
+    return true;
+  }
+  const COLLECTION_ICON_KEYS = {
+    iconStrength: "Glossary.Strength.Name",
+    iconIntelligence: "Glossary.Intelligence.Name",
+    iconWillpower: "Glossary.Willpower.Name",
+    iconAgility: "Glossary.Agility.Name",
+    iconEndurance: "Glossary.Endurance.Name",
+    iconNeutral: "Glossary.Neutral.Name"
+  };
+  function collectionDescriptionIcons(fixedUp) {
+    const keys = [];
+    for (const match of String(fixedUp || "").matchAll(/(?<=sprite name+)=(?:["']?([^"'>=]*)["']?)/g))
+      if (COLLECTION_ICON_KEYS[match[1]]) keys.push(COLLECTION_ICON_KEYS[match[1]]);
+    return keys;
+  }
+  const collectionInitials = (name) => name.split(" ").filter((w) => w.length > 1).map((w) => w[0]).join("").toLowerCase();
+  const collectionPlain = (text) => String(text || "").replace(/<[^>]*>/gi, "").toLowerCase();
+  section("collection search (Reborn 1.4.0)", () => {
+    const searchText = cls(img, "CollectionFilterSearchText");
+    const visible = searchText.method("IsCardVisibleInFilter", 3), changed = searchText.method("OnInputTextChanged", 1);
+    const localization = cls(img, "LocalizationManager"), currentLanguage = localization.method("get_CurrentLanguage", 0);
+    localization.method("GetText", 1);
+    localization.method("TryGetText", 2);
+    const fixUp = cls(img, "DynamicTextUtilities").methods.find((x) => x.name === "GetFixedUpCardDescription" && x.parameterCount === 1 && x.parameters[0].type.name === "System.String");
+    const hangers = cls(img, "CardHangersController"), keywordKey = hangers.method("GetKeywordTitleLocKey", 1);
+    let hangersReady = false;
+    const ownedAndNew = cls(img, "UIDeckUtils").method("IsCardTypeOwnedAndNew", 2);
+    const gameManager = cls(img, "SPTESL.GameManager"), lookUp = gameManager.method("LookUpCardDefinition", 1);
+    const boolAttribute = cls(img, "SPTESL.BoolAttribute"), intAttribute = cls(img, "SPTESL.IntAttribute");
+    const enumNames = (name) => {
+      const names = /* @__PURE__ */ new Map();
+      for (const f of cls(img, name).fields) if (f.isStatic && f.isLiteral) names.set(enumVal(f.value), f.name);
+      return names;
+    };
+    const subtypeNames = enumNames("SPTESL.CardSubtype"), mechanicNames = enumNames("SPTESL.UIGameMechanicTypes");
+    log(`collection search: ${subtypeNames.size} subtypes, ${mechanicNames.size} mechanics`);
+    let lm = null, lmGetText = null, lmTryGetText = null, gmLookUp = null;
+    const texts = /* @__PURE__ */ new Map(), maybeTexts = /* @__PURE__ */ new Map();
+    const text = (key) => {
+      let v = texts.get(key);
+      if (v === void 0) {
+        v = rawText(key);
+        texts.set(key, v);
+      }
+      return v;
+    };
+    const tryText = (key) => {
+      let v = maybeTexts.get(key);
+      if (v === void 0) {
+        v = rawTryText(key);
+        maybeTexts.set(key, v);
+      }
+      return v;
+    };
+    const rawText = (key) => content(lmGetText.invoke(Il2Cpp.string(key)));
+    function rawTryText(key) {
+      const out = Il2Cpp.reference(Il2Cpp.string(""));
+      if (!lmTryGetText.invoke(Il2Cpp.string(key), out)) return null;
+      return content(out.value);
+    }
+    const content = (v) => isNull(v) ? "" : String(v.content ?? "");
+    const str = (o, name) => content(o.field(name).value);
+    const rawKey = (o, name) => {
+      const v = o.field(name).value;
+      return isNull(v) ? "" : str(v, "RawKey");
+    };
+    function listItems(list) {
+      if (isNull(list)) return [];
+      const size = Number(list.field("_size").value), items = list.field("_items").value, out = [];
+      for (let i = 0; i < size; i++) out.push(items.get(i));
+      return out;
+    }
+    const subtypesOf = (o) => listItems(o.field("Subtypes").value).map(enumVal);
+    const squash = (s) => s.replace(/ /g, "").toLowerCase();
+    let stage = "", stageAt = 0, readErrors = 0;
+    const offsets = {
+      attributes: cls(img, "SPTESL.Entity").field("EntityAttributes").offset,
+      name: cls(img, "SPTESL.Attribute").field("Name").offset,
+      boolValue: boolAttribute.field("Value").offset,
+      intValue: intAttribute.field("Value").offset,
+      data: 4 * Process.pointerSize
+    };
+    function listLayout(card) {
+      if (offsets.items !== void 0) return;
+      const list = card.field("EntityAttributes").value;
+      offsets.items = list.class.field("_items").offset;
+      offsets.size = list.class.field("_size").offset;
+    }
+    const stageMs = {};
+    function mark(next) {
+      const now = Date.now();
+      if (stage) stageMs[stage] = (stageMs[stage] || 0) + now - stageAt;
+      stage = next;
+      stageAt = now;
+    }
+    const attributeKinds = /* @__PURE__ */ new Map(), keywordKeys = /* @__PURE__ */ new Map();
+    function attributeKind(pointer) {
+      const id = pointer.toString();
+      let kind = attributeKinds.get(id);
+      if (kind === void 0) {
+        const klass = new Il2Cpp.Class(pointer);
+        const is = (k) => klass.handle.equals(k.handle) || klass.isSubclassOf(k, false);
+        kind = is(boolAttribute) ? 1 : is(intAttribute) ? 2 : 0;
+        attributeKinds.set(id, kind);
+      }
+      return kind;
+    }
+    const attributeType = cls(img, "SPTESL.Attribute").field("Name").type.class;
+    function keywordLocKey(n) {
+      let key = keywordKeys.get(n);
+      if (key === void 0) {
+        if (!hangersReady) {
+          hangers.initialize();
+          hangersReady = true;
+        }
+        try {
+          key = content(keywordKey.invoke(enumBox(attributeType, n)));
+        } catch (_) {
+          key = "";
+        }
+        keywordKeys.set(n, key);
+      }
+      return key;
+    }
+    function metadata(card, id, cardSubtypes) {
+      listLayout(card);
+      mark("name");
+      const nameKey = rawKey(card, "NameKey"), name = (nameKey ? text(nameKey) : str(card, "Name")).toLowerCase();
+      mark("description");
+      const descriptionKey = rawKey(card, "DescriptionKey");
+      const fixedUp = content(fixUp.invoke(Il2Cpp.string(descriptionKey ? text(descriptionKey) : str(card, "Description"))));
+      mark("icons");
+      const icons = new Set(collectionDescriptionIcons(fixedUp).map((key) => text(key).toLowerCase()));
+      mark("keywords");
+      const keywords = /* @__PURE__ */ new Set();
+      const list = card.handle.add(offsets.attributes).readPointer();
+      const array = list.isNull() ? NULL : list.add(offsets.items).readPointer();
+      const size = array.isNull() ? 0 : list.add(offsets.size).readS32();
+      for (let i = 0; i < size; i++) {
+        const attribute = array.add(offsets.data + i * Process.pointerSize).readPointer();
+        if (attribute.isNull()) continue;
+        const kind2 = attributeKind(attribute.readPointer());
+        const on = kind2 === 1 ? attribute.add(offsets.boolValue).readU8() !== 0 : kind2 === 2 ? attribute.add(offsets.intValue).readS32() > 0 : false;
+        if (!on) continue;
+        const key = keywordLocKey(attribute.add(offsets.name).readS32());
+        if (key) keywords.add(squash(text(key)));
+      }
+      mark("subtypes");
+      const subTypes = /* @__PURE__ */ new Set();
+      let definition = null;
+      try {
+        definition = gmLookUp.invoke(id);
+      } catch (_) {
+      }
+      for (const s of [...isNull(definition) ? [] : subtypesOf(definition), ...cardSubtypes]) {
+        if (s >= 7 && s <= 14) continue;
+        let n = (subtypeNames.get(s) || String(s)).replace(/_/g, "");
+        n = n[0].toUpperCase() + n.slice(1);
+        const found = tryText("enum.hydra.enums.Subtypes." + n) ?? (s === 3 ? tryText("enum.hydra.enums.CardTypes.Spell") : s === 5 ? tryText("enum.hydra.enums.CardTypes.Enchantment") : null);
+        if (found != null) subTypes.add(squash(found));
+      }
+      const kind = str(card, "Definition");
+      if (kind) {
+        const found = tryText("gameterm." + kind) ?? tryText("enum.hydra.enums.CardTypes." + kind);
+        if (found != null) subTypes.add(squash(found));
+      }
+      mark("mechanics");
+      const mechanics = /* @__PURE__ */ new Set();
+      for (const entry of listItems(card.field("MechanicsEntries").value)) {
+        if (isNull(entry)) continue;
+        const found = tryText("gameterm." + (mechanicNames.get(enumVal(entry.field("MechanicType").value)) || ""));
+        if (found != null) mechanics.add(squash(found));
+      }
+      mark("tokens");
+      const tokens = /* @__PURE__ */ new Set();
+      const tokenKey = nameKey === "2020.Cards.SmugglerUnderboss.Name" ? "2020.Cards.SmugglerUnderboss.Tokens" : rawKey(card, "AdditionalSearchTokensKey");
+      const tokenText = tokenKey ? tryText(tokenKey) : null;
+      if (tokenText) for (const t of tokenText.split(",")) tokens.add(t.toLowerCase());
+      mark("");
+      return { name, abbreviation: collectionInitials(name), description: collectionPlain(fixedUp), icons, keywords, subTypes, mechanics, tokens };
+    }
+    const cache = /* @__PURE__ */ new Map();
+    let readFailures = 0;
+    let cacheLanguage = -1, words = null, terms = [], built = 0, buildMs = 0;
+    function refreshWords() {
+      lm = localization.method("get_Instance", 0).invoke();
+      lmGetText = lm.method("GetText", 1);
+      lmTryGetText = lm.method("TryGetText", 2);
+      gmLookUp = gameManager.method("get_Instance", 0).invoke().method(lookUp.name, 1).overload("System.Int32");
+      const language = enumVal(lm.method(currentLanguage.name, 0).invoke());
+      if (language !== cacheLanguage) {
+        cache.clear();
+        texts.clear();
+        maybeTexts.clear();
+        cacheLanguage = language;
+        words = null;
+      }
+      if (!words) words = {
+        premium: text("restrictedSearchTermPremium").toLowerCase(),
+        unique: text("gameterm.Unique").toLowerCase(),
+        isNew: text("restrictedSearchTermNew").toLowerCase(),
+        double: text("Glossary.Double.Name").toLowerCase()
+      };
+    }
+    function cardEntry(card) {
+      const id = Number(card.field("ResourceId").value.field("Id").value);
+      let entry = cache.get(id);
+      if (!entry) {
+        const subtypes = subtypesOf(card);
+        entry = { subtypes, unique: !!card.field("Unique").value, meta: null };
+        entry.meta = () => {
+          if (entry.data) return entry.data;
+          const t0 = Date.now();
+          try {
+            entry.data = metadata(card, id, subtypes);
+          } catch (error) {
+            const at = stage;
+            mark("");
+            readErrors++;
+            if (++readFailures <= 3) log(`collection search: card ${id} at ${at}: ${error} ${error?.stack || ""}`);
+            entry.data = {
+              name: "",
+              abbreviation: "",
+              description: "",
+              icons: /* @__PURE__ */ new Set(),
+              keywords: /* @__PURE__ */ new Set(),
+              subTypes: /* @__PURE__ */ new Set(),
+              mechanics: /* @__PURE__ */ new Set(),
+              tokens: /* @__PURE__ */ new Set()
+            };
+          }
+          built++;
+          buildMs += Date.now() - t0;
+          return entry.data;
+        };
+        cache.set(id, entry);
+      }
+      return entry;
+    }
+    let failures = 0;
+    changed.implementation = function(value) {
+      try {
+        terms = parseCollectionQuery(content(value));
+        refreshWords();
+      } catch (error) {
+        terms = [];
+        log(`collection search: query: ${error}`);
+      }
+      const t0 = Date.now(), before = built, beforeMs = buildMs;
+      const result = changed.invokeRaw(this.handle, value);
+      log(`collection search: ${terms.length} term(s) filtered in ${Date.now() - t0} ms (${built - before} cards read in ${buildMs - beforeMs} ms; ${readErrors} failed; ${JSON.stringify(stageMs)})`);
+      return result;
+    };
+    visible.implementation = function(cardType, card, isPremium) {
+      if (!terms.length || failures > 20) return visible.invokeRaw(this.handle, cardType, card, isPremium);
+      try {
+        const entry = cardEntry(card);
+        return collectionCardMatches(terms, {
+          subtypes: entry.subtypes,
+          unique: entry.unique,
+          premium: !!isPremium,
+          meta: entry.meta,
+          isNew: () => !!ownedAndNew.invoke(cardType, isPremium),
+          double: () => entry.subtypes.includes(6) && listItems(card.field("DoubleCardReferences").value).length > 0
+        }, words);
+      } catch (error) {
+        if (++failures <= 3) log(`collection search: card filter: ${error}`);
+        return visible.invokeRaw(this.handle, cardType, card, isPremium);
+      }
+    };
+  });
+  section("login button row (Reborn 1.4.0)", () => {
+    const loginWin = cls(img, "LoginWin"), awake = loginWin.method("Awake", 0), forgot = loginWin.method("HandleOnPwdForgotPressed", 0);
+    const xy = (v, name) => Number(v.field(name).value);
+    function arrange(win) {
+      const loginBtn = win.field("_loginBtn").value, unameBtn = win.field("_unameForgotBtn").value, pwdBtn = win.field("_pwdForgotBtn").value;
+      if (!unityAlive(loginBtn) || !unityAlive(unameBtn) || !unityAlive(pwdBtn)) {
+        log("login buttons: a button is missing");
+        return;
+      }
+      call(call(unameBtn, "get_gameObject"), "SetActive", false);
+      const login = call(loginBtn, "get_transform"), pwd = call(pwdBtn, "get_transform"), parent = call(login, "get_parent");
+      const loginRect = call(login, "get_rect"), pwdRect = call(pwd, "get_rect"), parentRect = call(parent, "get_rect");
+      const size = [xy(loginRect, "m_Width"), xy(loginRect, "m_Height")], size2 = [xy(pwdRect, "m_Width"), xy(pwdRect, "m_Height")];
+      const top = xy(call(login, "get_localPosition"), "y") + (0.5 - xy(call(login, "get_pivot"), "y")) * size[1];
+      const y = top - (xy(parentRect, "m_YMin") + xy(parentRect, "m_Height") / 2);
+      const rowObject = uiNew("LoginButtonRow", parent), row = uiRect(rowObject);
+      call(row, "set_anchorMin", vec2(0, 0.5));
+      call(row, "set_anchorMax", vec2(1, 0.5));
+      call(row, "set_sizeDelta", vec2(0, size[1]));
+      call(row, "set_anchoredPosition", vec2(0, y));
+      for (const [node, s, first] of [[login, size, true], [pwd, size2, false]]) {
+        node.method("SetParent").overload("UnityEngine.Transform", "System.Boolean").invoke(row, false);
+        call(node, "set_anchorMin", vec2(0.5, 0.5));
+        call(node, "set_anchorMax", vec2(0.5, 0.5));
+        call(node, "set_sizeDelta", vec2(s[0], s[1]));
+        call(node, first ? "SetAsFirstSibling" : "SetAsLastSibling");
+      }
+      const layout = uiAdd(rowObject, "UnityEngine.UI.HorizontalLayoutGroup");
+      call(layout, "set_childAlignment", uiEnum("UnityEngine.TextAnchor", "MiddleCenter"));
+      call(layout, "set_spacing", 24);
+      call(layout, "set_childControlWidth", false);
+      call(layout, "set_childControlHeight", true);
+      call(layout, "set_childForceExpandWidth", false);
+      call(layout, "set_childForceExpandHeight", true);
+      log(`login buttons: one row (${Math.round(size[0])}+${Math.round(size2[0])} wide)`);
+    }
+    awake.implementation = function() {
+      const result = awake.invokeRaw(this.handle);
+      try {
+        arrange(this);
+      } catch (error) {
+        log(`login buttons: ${error}`);
+      }
+      return result;
+    };
+    forgot.implementation = function() {
+      try {
+        ucls("UnityEngine.Application").method("OpenURL", 1).invoke(Il2Cpp.string("https://tesl-reborn.com/#forgot-password"));
+        log("login buttons: forgot password opens the Reborn site");
+        return;
+      } catch (error) {
+        log(`login buttons: forgot password: ${error}`);
+      }
+      return forgot.invokeRaw(this.handle);
+    };
+    const localization = cls(img, "LocalizationManager"), loadLogin = localization.method("LoadLoginTextData", 1);
+    loadLogin.implementation = function(language) {
+      const result = loadLogin.invokeRaw(this.handle, language);
+      try {
+        const code = String(call(this, "get_CurrentLanguageCode")?.content || "");
+        const table = this.field("_loginLocalizedData").value;
+        if (/^en/i.test(code) && !isNull(table))
+          call(table, "set_Item", Il2Cpp.string("login.forgot.password.button"), Il2Cpp.string("Forgot password?"));
+      } catch (error) {
+        log(`login buttons: label: ${error}`);
+      }
+      return result;
+    };
+    const entry = cls(img, "SparkleServices.Subroutine_BNETUsernameAndPasswordAuth").method("EntryPoint", 3);
+    hookAttach(entry.virtualAddress, { onEnter(args) {
+      log(`login: sign-in subroutine, cancellationAllowed=${args[0].toInt32() & 1}`);
+    } });
   });
   startWatchdog.done();
 });

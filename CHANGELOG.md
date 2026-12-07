@@ -11,7 +11,7 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
-## v4.323 — new APK
+## v4.325 — new APK
 
 - **New APK:** the game accepts only patches signed by the project, and
   looks for them only at the project's address. Someone on the same network,
@@ -23,7 +23,19 @@ goes up when a new APK is needed), the second the patch. A Builder is
   names are hidden more thoroughly in logs and problem reports; picking a
   channel and switching automatic updates no longer undo each other.
 - **Builder:** it no longer starts building while it is updating itself.
-- Includes v3.322 (Reborn 1.4.0-beta).
+- Includes v3.322 and v3.324 (Reborn 1.4.0-beta, collection search).
+
+## v3.324
+
+- **Collection search from Reborn 1.4.0.** Each word must match: a card's
+  name, text, types, keywords or colour; `#guard` (or `k:`) a keyword,
+  `@wolf` (`t:`) a type, `!summon` (`m:`) a mechanic, `$hlaalu` or
+  `c:battlemage` a class or house, `/gw` (`a:`) the first letters of the
+  name; `-` before a word leaves those cards out (`#guard -#prophecy`).
+  The first search after opening the collection takes about two seconds
+  while the cards are read.
+- The login screen gets Reborn's button row and a **Forgot password?**
+  button that opens the Reborn site (not yet checked on a phone).
 
 ## v3.322 — Stable
 
