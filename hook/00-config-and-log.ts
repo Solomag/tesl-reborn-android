@@ -10,7 +10,7 @@ declare const console: { log(...a: any[]): void };
 
 const CONFIG_LOCAL = "http://localhost:3000/config.json";
 const CONFIG_URL = "https://tesl-reborn.com/config.json";
-const PLUGIN_VERSION = "1.3.1-beta";     // sent as X-TeslRebornPlugin-Version (= Plugin.GetVersionString(): version + "-beta"); bump when the plugin updates
+const PLUGIN_VERSION = "1.4.0-beta";     // sent as X-TeslRebornPlugin-Version (= Plugin.GetVersionString(): version + "-beta"); bump when the plugin updates
 // The server expects a Windows/Steam client, so we present as one:
 const COMPONENT_TYPE = "win";
 const MAJOR_VERSION = "db-630167952";    // hardcoded by the plugin

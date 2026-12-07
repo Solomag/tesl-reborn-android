@@ -11,6 +11,17 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v3.322
+
+- Up to date with the PC release **Reborn 1.4.0-beta**: the game now tells
+  the server it runs Reborn 1.4.0-beta (it said 1.3.1-beta). That release's
+  fixes are on the server and apply on Android too: ranked matchmaking
+  that widens the search the longer you wait, quest progress (Last Gasp,
+  play/summon quests), about fifteen card fixes, the store's special offers,
+  and fewer match freezes during the mulligan on a poor connection.
+- Still to come from 1.4.0: the new collection search (`$hlaalu`,
+  `c:battlemage`, `#guard`, `-` to exclude) and the new login buttons.
+
 ## v3.321 — Stable
 
 - Another try at the "Legends" screen hang on the Samsung Galaxy A25: the
