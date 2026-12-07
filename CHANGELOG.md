@@ -11,7 +11,7 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
-## v3.322
+## v3.322 — Stable
 
 - Up to date with the PC release **Reborn 1.4.0-beta**: the game now tells
   the server it runs Reborn 1.4.0-beta (it said 1.3.1-beta). That release's
@@ -22,7 +22,7 @@ goes up when a new APK is needed), the second the patch. A Builder is
 - Still to come from 1.4.0: the new collection search (`$hlaalu`,
   `c:battlemage`, `#guard`, `-` to exclude) and the new login buttons.
 
-## v3.321 — Stable
+## v3.321
 
 - Another try at the "Legends" screen hang on the Samsung Galaxy A25: the
   game's memory fix (the one from v2.315) is now put in place the moment
