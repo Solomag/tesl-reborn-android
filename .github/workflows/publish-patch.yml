@@ -1,0 +1,152 @@
+name: Publish patch
+# Signs and publishes an over-the-air patch (docs/release-channels.md):
+#   test   - the build committed at the tip of android-ui-and-update-loader
+#   stable - promotes the patch the test feed serves; main is fast-forwarded
+# Started by hand only. The signing job runs in the "release" environment,
+# which holds CORE_SIGNING_KEY and waits for a reviewer's approval.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Channel
+        type: choice
+        options: [test, stable]
+        default: test
+        required: true
+      revision:
+        description: Patch number (test - runtime/manifest.json; stable - what the test feed serves)
+        type: string
+        required: true
+permissions:
+  contents: read
+# One publication at a time; a second run waits instead of racing the push.
+concurrency:
+  group: publish-patch
+  cancel-in-progress: false
+env:
+  PYTHONUTF8: '1'
+  TEST_BRANCH: android-ui-and-update-loader
+jobs:
+  verify:
+    if: github.repository == 'Solomag/tesl-reborn-android'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TEST_BRANCH }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Stable is a fast-forward of main
+        if: inputs.channel == 'stable'
+        run: git merge-base --is-ancestor origin/main HEAD || { echo "::error::main has commits the test branch lacks"; exit 1; }
+      - uses: actions/setup-node@v4
+        if: inputs.channel == 'test'
+        with:
+          node-version: '20'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          if [ "$CHANNEL" = test ]; then
+            npm ci
+            python -m pip install -r builder/requirements.txt cryptography==45.0.5
+          else
+            python -m pip install cryptography==45.0.5
+          fi
+      # The committed core must be what hook/ builds to: the APK embeds it and
+      # the feed would otherwise name a different SHA.
+      - name: Build is current and tests pass
+        if: inputs.channel == 'test'
+        run: |
+          npm run build
+          git diff --exit-code -- hook.js runtime/
+          test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+          npm test
+      - name: What will be published
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          REVISION: ${{ inputs.revision }}
+        run: PYTHONPATH=tools python tools/publish_ci.py check --channel "$CHANNEL" --revision "$REVISION"
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    # Required reviewers and the "main only" branch rule live on the environment.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      # The code that runs next to the key comes from the ref this run was
+      # started from (main, enforced by the environment); the test branch
+      # only supplies data (runtime/core.js, updates/, CHANGELOG.md).
+      # Actions are pinned by commit (v4 and v5 as of 7.12.2026).
+      - name: Tools (main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: ci
+          persist-credentials: false
+      - name: Release data (verified commit)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          path: repo
+          persist-credentials: false
+      # No npm and no dependency cache in the job that holds the key: only
+      # cryptography and its dependencies, pinned by hash.
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install cryptography
+        run: python -m pip install --only-binary ':all:' --require-hashes -r ci/tools/signing-requirements.txt
+      - name: Sign
+        id: sign
+        env:
+          CORE_SIGNING_KEY: ${{ secrets.CORE_SIGNING_KEY }}
+          CHANNEL: ${{ inputs.channel }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          if [ -z "$CORE_SIGNING_KEY" ]; then echo "::error::The release environment has no CORE_SIGNING_KEY"; exit 1; fi
+          umask 077
+          key="$RUNNER_TEMP/core-signing-ed25519.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$CORE_SIGNING_KEY" > "$key"
+          TESL_CORE_SIGNING_KEY="$key" PYTHONPATH=ci/tools python ci/tools/publish_ci.py publish \
+            --root repo --channel "$CHANNEL" --revision "$REVISION"
+      - name: Commit and push
+        working-directory: repo
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          REVISION: ${{ steps.sign.outputs.revision }}
+          VERSION: ${{ steps.sign.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898099+github-actions[bot]@users.noreply.github.com'
+          git add -A updates/ CHANGELOG.md
+          if [ "$CHANNEL" = stable ]; then
+            git commit -m "Promote patch $REVISION to stable" -m "Signed by the Publish patch workflow (run $GITHUB_RUN_ID)."
+            refs="HEAD:refs/heads/$TEST_BRANCH HEAD:refs/heads/main"
+          else
+            git commit -m "Patch $REVISION to the test channel ($VERSION)" -m "Signed by the Publish patch workflow (run $GITHUB_RUN_ID)."
+            refs="HEAD:refs/heads/$TEST_BRANCH"
+          fi
+          # Plain pushes (a branch that moved since the check refuses them),
+          # atomic: stable moves both branches or neither, so a failed run can
+          # simply be started again. The token is given to this command only.
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push --atomic origin $refs
+      - name: Refresh the jsDelivr mirror
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: python ci/tools/purge_mirror.py --root repo --channel "$CHANNEL"

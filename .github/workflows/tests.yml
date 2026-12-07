@@ -16,6 +16,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/tests.yml'
+      - '.github/workflows/publish-patch.yml'
   pull_request:
     paths:
       - 'hook/**'
@@ -31,6 +32,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/tests.yml'
+      - '.github/workflows/publish-patch.yml'
 permissions:
   contents: read
 env:

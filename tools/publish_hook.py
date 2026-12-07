@@ -12,7 +12,9 @@ import core_signing
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def prepare(code, revision, version, base_url, channel, output, key=None):
+def prepare(code, revision, version, base_url, channel, output, key=None, keep=()):
+    """keep: payload hashes to leave in place besides those the manifests
+    name (tools/publish_ci.py passes the ones the live feeds serve)."""
     url = urlsplit(base_url)
     if (url.scheme != 'https' or not url.hostname or url.username or url.password or
             url.query or url.fragment or not re.fullmatch(r'[A-Za-z0-9._~/-]*', url.path) or
@@ -26,7 +28,7 @@ def prepare(code, revision, version, base_url, channel, output, key=None):
     # The APK loader accepts only manifests signed with the pinned key.
     meta = core_signing.sign(meta, key or core_signing.load_key())
     manifest = output / channel / 'manifest.json'
-    replaced = set()
+    replaced = set(keep)
     if manifest.exists():
         old = json.loads(manifest.read_text(encoding='utf-8'))
         if revision <= old['revision']:

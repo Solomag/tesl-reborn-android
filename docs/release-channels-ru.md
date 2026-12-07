@@ -9,7 +9,7 @@
 
 Адреса — в `runtime/channel.json` (`channels`). Payload'ы адресуются по SHA-256
 и лежат в `updates/payloads/`; остаются только те, на которые ссылается манифест
-канала, остальные `publish_hook.py` удаляет (они есть в истории Git).
+канала или живой копии ленты, остальные публикация удаляет (они есть в истории Git).
 
 ## Какой канал получает APK
 
@@ -23,30 +23,98 @@ test.
 Game Data → Advanced → «Канал обновлений» (Stable / Test); применяется со
 следующего запуска игры.
 
-## Публикация в test
+## Публикация патча (GitHub Actions)
 
-Как раньше, но с адресом основного репозитория:
+Патч подписывает и публикует workflow **Publish patch**
+(`.github/workflows/publish-patch.yml`). Ключ подписи лежит только в окружении
+`release` репозитория, секретом `CORE_SIGNING_KEY`.
+
+1. В `android-ui-and-update-loader`: поднять `revision` и `version` в
+   `runtime/manifest.json`, `npm run build && npm test`, запись
+   `## v<уровень>.N` в `CHANGELOG.md` (и `PATCH_NOTES`), коммит, push.
+2. *Actions → Publish patch → Run workflow*, ветка **main**, канал **test**,
+   номер патча **N**.
+3. Job `verify` (без ключа) берёт вершину тестовой ветки, пересобирает ядро
+   (оно должно совпасть с закоммиченным `runtime/core.js`), гоняет тесты и
+   `tools/publish_ci.py check`: номер совпадает с введённым, запись в
+   CHANGELOG есть, живая лента отдаёт меньший номер.
+4. Job `publish` ждёт одобрения окружения `release`. Он берёт рядом две
+   копии: `main` (код, `tools/`) и проверенный коммит тестовой ветки (данные),
+   запускает `tools/publish_ci.py publish --root repo` из `main` (проверки
+   ещё раз, затем подпись), коммитит `updates/` от `github-actions[bot]`,
+   пушит в `android-ui-and-update-loader` и чистит зеркало jsDelivr
+   (`tools/purge_mirror.py`).
+
+Push обычный (без force) и атомарный: если ветка ушла вперёд после `verify`,
+прогон падает, ничего не публикуется, и его можно просто запустить заново. Коммиты workflow не запускают другие
+workflow (Hook Tests, Builder).
+
+**Какие старые payload'ы остаются.** `publish_hook.py` сам по себе оставляет
+payload из *локального* манифеста, а это не всегда то, что получили телефоны
+(манифест переписан, но не запушен). `publish_ci.py` читает все живые копии
+обоих каналов — raw GitHub и jsDelivr под обоими владельцами (`Solomag`,
+`ssorgatem`, до 12 часов давности) — и оставляет все payload'ы, на которые они
+указывают. GitHub обязан ответить; недоступный jsDelivr — только предупреждение.
+
+Вручную (запасной путь, ключ на компьютере — `TESL_CORE_SIGNING_KEY` или
+`~/.tesl-reborn/core-signing-ed25519.pem`):
 
 ```bash
-python tools/publish_hook.py --revision N --version android-N-… --channel test \
-  --base-url https://raw.githubusercontent.com/Solomag/tesl-reborn-android/android-ui-and-update-loader/updates
+npm run build && npm test
+PYTHONPATH=tools python tools/publish_ci.py publish --channel test --revision N
+git add updates/ && git commit -m "Patch N to the test channel"
+git push origin HEAD:android-ui-and-update-loader
+python tools/purge_mirror.py
 ```
 
-Коммит и push в `android-ui-and-update-loader` основного репозитория.
+### Окружение release
+
+Один раз, админом репозитория: *Settings → Environments → New environment*
+`release`; *Required reviewers* — вы сами (если вы единственный ревьюер, не
+включайте *Prevent self-review*); *Deployment branches and tags → Selected
+branches and tags* → `main`; *Environment secrets → Add secret*
+`CORE_SIGNING_KEY` = весь PEM-файл (`-----BEGIN PRIVATE KEY-----` …
+`-----END PRIVATE KEY-----`).
+
+Ключ видит только job `publish`, и все программы в нём — из `main`: скрипты и
+закреплённый публичный ключ берутся из `main`, тестовая ветка даёт только
+файлы для подписи, так что push в тестовую ветку не запускает код рядом с
+ключом. Job ставит только `tools/signing-requirements.txt` (cryptography и
+зависимости, закреплены хэшами; без npm и кэшей), actions закреплены по
+коммиту, ключ пишется во временный файл с правами владельца и удаляется, токен
+push получает только команда push. Поэтому изменения `main` (workflow,
+`tools/`) так же чувствительны, как сам ключ.
+
+Workflow запускается с `main` и берёт `tools/` из `main`, поэтому в `main` он
+попадает обычным путём: тестовая ветка, затем продвижение (перемотка) вручную.
+На `main` не должно быть защиты ветки, запрещающей push от
+`github-actions[bot]`.
 
 ## Продвижение в stable
 
 Стабильный манифест коммитится в тестовую ветку, но указывает на `main`. Тогда
-продвижение — это перемотка `main` до проверенного коммита, без слияний:
+продвижение — это перемотка `main` до проверенного коммита, без слияний.
+
+Через GitHub Actions: *Publish patch*, ветка **main**, канал **stable**, номер
+**N** (тот, что отдаёт тестовая лента). `verify` проверяет, что `main` —
+предок тестовой ветки, что тестовый манифест подписан закреплённым ключом и что
+живая тестовая лента отдаёт именно этот payload, и что вершина ветки — всё ещё
+сборка этого патча (`runtime/manifest.json` с тем же SHA-256; иначе в `main`
+попала бы и более поздняя, непроверенная работа). Push тестовой ветки и `main`
+— один атомарный (двигаются обе или ни одна). `publish` подписывает
+stable-манифест, переносит пометку «— Stable» в `CHANGELOG.md` на
+`v<уровень>.N`, коммитит, пушит тестовую ветку, перематывает `main` и чистит
+stable-зеркало.
+
+Вручную:
 
 ```bash
-python tools/publish_hook.py --hook updates/payloads/<sha256>.js --revision N \
-  --version android-N-… --channel stable \
-  --base-url https://raw.githubusercontent.com/Solomag/tesl-reborn-android/main/updates
-git add updates/   # манифест и payload'ы, удалённые publish_hook.py
+PYTHONPATH=tools python tools/publish_ci.py publish --channel stable --revision N
+git add updates/ CHANGELOG.md   # манифест, удалённые payload'ы, пометка Stable
 git commit -m "Promote patch N to stable"
 git push origin HEAD:android-ui-and-update-loader
 git push origin HEAD:main
+python tools/purge_mirror.py --channel stable
 ```
 
 Ревизия stable не может быть ниже уже установленной у телефона: при переходе с

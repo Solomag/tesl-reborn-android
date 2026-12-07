@@ -9,8 +9,9 @@ without a new APK.
 - `payloads/<sha256>.js` — the patch files themselves. Each file is named after
   the SHA-256 of its contents, so a name can never point to different code: the
   phone downloads the file a manifest names and refuses it unless the hash
-  matches. Only payloads a channel manifest names are kept; publishing removes
-  the others (Git history keeps them). A phone that read a cached older
+  matches. Only payloads a channel manifest, or a cached copy of one that
+  GitHub or jsDelivr still serves, names are kept; publishing removes the
+  others (Git history keeps them). A phone that read a cached older
   manifest gets a 404 and simply checks again on its next start.
 
 A payload is the built `runtime/core.js` (the bridge plus `hook.ts` compiled

@@ -43,9 +43,10 @@ def main():
     # The channel's own branch unless given: "--channel stable" alone used to
     # wait for and purge the test branch's copy, which no phone reads.
     parser.add_argument('--branch')
+    parser.add_argument('--root', type=Path, default=ROOT, help='checkout holding the published manifest')
     args = parser.parse_args()
     args.branch = args.branch or BRANCHES[args.channel]
-    revision = json.loads((ROOT / 'updates' / args.channel / 'manifest.json').read_text(encoding='utf-8'))['revision']
+    revision = json.loads((args.root / 'updates' / args.channel / 'manifest.json').read_text(encoding='utf-8'))['revision']
     # A purge before GitHub serves the new commit re-caches the old file, and
     # jsDelivr then refuses further purges of the path for about an hour.
     if not wait_for('GitHub', f'https://raw.githubusercontent.com/{REPO}/{args.branch}/updates/{args.channel}/manifest.json', revision, 600):

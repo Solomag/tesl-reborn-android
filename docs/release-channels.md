@@ -8,8 +8,8 @@ Both channels live in the main repository, `Solomag/tesl-reborn-android`:
 | stable | `main` | `updates/stable/manifest.json` |
 
 The URLs are in `runtime/channel.json` (`channels`). Payloads are addressed by
-SHA-256 in `updates/payloads/`; only those a channel manifest names are kept,
-`publish_hook.py` removes the rest (Git history has them; see
+SHA-256 in `updates/payloads/`; only those a channel manifest or a live feed
+names are kept, publishing removes the rest (Git history has them; see
 [updates/README.md](../updates/README.md)).
 
 A Russian version is in [release-channels-ru.md](release-channels-ru.md).
@@ -26,16 +26,57 @@ A phone keeps the channel it got on its first start
 *Game data → Update channel* (Stable / Test) and applies on the next game
 start.
 
-## Publishing to test
+## Publishing a patch (GitHub Actions)
+
+Patches are signed and published by the **Publish patch** workflow
+(`.github/workflows/publish-patch.yml`); the release key lives only in the
+`release` environment of the repository, as the secret `CORE_SIGNING_KEY`.
+
+1. On `android-ui-and-update-loader`: bump `revision` and `version` in
+   `runtime/manifest.json`, `npm run build && npm test`, add the
+   `## v<level>.N` entry to `CHANGELOG.md` (and `PATCH_NOTES`), commit, push.
+2. *Actions → Publish patch → Run workflow*, branch **main**, channel
+   **test**, patch number **N**.
+3. The `verify` job (no key) checks out the tip of the test branch, rebuilds
+   the core (it must equal the committed `runtime/core.js`), runs the tests
+   and `tools/publish_ci.py check`: the number must be the one typed, the
+   changelog must have it, and the live feed must be below it.
+4. The `publish` job waits for a reviewer's approval of the `release`
+   environment. It checks out `main` (the code: `tools/`) and the verified
+   test-branch commit (the data) side by side, runs `main`'s
+   `tools/publish_ci.py publish --root repo` (the checks again, then the
+   signature), commits `updates/` as `github-actions[bot]`, pushes to
+   `android-ui-and-update-loader` and refreshes the jsDelivr mirror
+   (`tools/purge_mirror.py`).
+
+The push is plain (no force) and atomic: if a branch moved after `verify`,
+the run fails, nothing is published, and it can simply be started again.
+Commits pushed by the workflow
+do not start other workflows (Hook Tests, Builder), which is what a commit
+touching only `updates/` and `CHANGELOG.md` wants anyway.
+
+**Which old payloads stay.** `publish_hook.py` alone keeps the payload its
+*local* manifest named, which is not always what phones got (a manifest
+rewritten but never pushed). `publish_ci.py` reads every live copy of both
+channels — GitHub raw, and jsDelivr under both owners (`Solomag`,
+`ssorgatem`), which may be up to 12 hours old — and keeps every payload they
+name. GitHub must answer; an unreachable jsDelivr copy is only a warning.
+
+### By hand (fallback)
+
+With the key on the computer (`TESL_CORE_SIGNING_KEY` or
+`~/.tesl-reborn/core-signing-ed25519.pem`), from the test branch:
 
 ```bash
 npm run build && npm test
-python tools/publish_hook.py --revision N --version android-N-… --channel test \
-  --base-url https://raw.githubusercontent.com/Solomag/tesl-reborn-android/android-ui-and-update-loader/updates
+PYTHONPATH=tools python tools/publish_ci.py publish --channel test --revision N
+git add updates/ && git commit -m "Patch N to the test channel"
+git push origin HEAD:android-ui-and-update-loader
+python tools/purge_mirror.py
 ```
 
-Bump `revision` and `version` in `runtime/manifest.json` before `npm run build`.
-Commit and push to `android-ui-and-update-loader`.
+`tools/publish_hook.py --revision N --version … --channel test --base-url …`
+still works but keeps only the payload of the local manifest (see above).
 
 ### Release key
 
@@ -53,7 +94,27 @@ the private key from `TESL_CORE_SIGNING_KEY` or
 - Keep an offline backup of the private key. Without it no phone accepts a
   new patch until a new APK with a new public key is installed.
 - Whoever has it can ship code to every phone: never commit it, never put it
-  in CI or in a chat.
+  in a chat, a log or a repository secret. In GitHub it is only the
+  environment secret `CORE_SIGNING_KEY` of the `release` environment, which
+  runs only from `main` and only after a reviewer approves the run. Only the
+  `publish` job sees it. Every program there comes from `main`: the scripts
+  and the pinned key are `main`'s, the test branch gives only files to sign,
+  so a push to the test branch cannot run code next to the key. The job
+  installs nothing but `tools/signing-requirements.txt` (cryptography and its
+  dependencies, pinned by hash; no npm, no caches), uses actions pinned by
+  commit, writes the key to an owner-only temporary file that it removes, and
+  hands the push token to the push command only. Changing `main` (the
+  workflow, `tools/`) is therefore as sensitive as the key itself.
+- Setting up the environment (repository admin, once): *Settings →
+  Environments → New environment* `release`; *Required reviewers*: yourself
+  (leave *Prevent self-review* off if you are the only reviewer);
+  *Deployment branches and tags → Selected branches and tags* → `main`;
+  *Environment secrets → Add secret* `CORE_SIGNING_KEY` = the whole PEM file
+  (`-----BEGIN PRIVATE KEY-----` … `-----END PRIVATE KEY-----`).
+  `Publish patch` is started from `main` and runs `main`'s `tools/`, so the
+  workflow first reaches `main` the usual way: the test branch, then a
+  promotion (fast-forward) by hand. `main` must have no branch protection
+  that blocks `github-actions[bot]` pushes.
 - A local inbox test (`tesl-reborn-inbox/manifest.json`) needs a signed
   manifest too: `python tools/core_signing.py sign path/to/manifest.json`.
   It is signed as an inbox test (`signedFor`), which no feed can pass on.
@@ -101,16 +162,27 @@ new APK exists when the notice appears.
 ## Promoting to stable
 
 The stable manifest is committed on the test branch but points at `main`, so a
-promotion is a fast-forward of `main` to the tested commit, without merges:
+promotion is a fast-forward of `main` to the tested commit, without merges.
+
+With GitHub Actions: *Publish patch*, branch **main**, channel **stable**,
+patch number **N** (the one the test feed serves). `verify` checks that `main`
+is an ancestor of the test branch, that the test manifest is signed with the
+pinned key, that the live test feed serves that very payload, and that the
+branch tip is still the build of that patch (`runtime/manifest.json` names
+the same SHA-256; otherwise `main` would also get later, untested work).
+`publish` signs the stable manifest, moves the "— Stable" mark in
+`CHANGELOG.md` to `v<level>.N`, commits, pushes the test branch and `main` in
+one atomic push (both move or neither), and refreshes the stable mirror.
+
+By hand (fallback):
 
 ```bash
-python tools/publish_hook.py --hook updates/payloads/<sha256>.js --revision N \
-  --version android-N-… --channel stable \
-  --base-url https://raw.githubusercontent.com/Solomag/tesl-reborn-android/main/updates
-git add updates/   # the manifest, and payloads publish_hook.py removed
+PYTHONPATH=tools python tools/publish_ci.py publish --channel stable --revision N
+git add updates/ CHANGELOG.md   # the manifest, removed payloads, the Stable mark
 git commit -m "Promote patch N to stable"
 git push origin HEAD:android-ui-and-update-loader
 git push origin HEAD:main
+python tools/purge_mirror.py --channel stable
 ```
 
 A phone never goes back to a lower revision: moving from Test to Stable, it

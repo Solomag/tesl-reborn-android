@@ -42,8 +42,12 @@ changes. Increment the manifest revision for each public core release.
 
 ## Publish hook updates
 
-Patches are published to the test and stable channels in this repository with
-`tools/publish_hook.py`; the steps are in [release-channels.md](release-channels.md).
+Patches are signed and published to the test and stable channels of this
+repository by the *Publish patch* GitHub Actions workflow
+(`.github/workflows/publish-patch.yml`, `tools/publish_ci.py`); the release
+key is the `CORE_SIGNING_KEY` secret of the `release` environment. The steps,
+the environment setup and the by-hand fallback are in
+[release-channels.md](release-channels.md#publishing-a-patch-github-actions).
 A local `tesl-reborn-updater.json` in the game's external files directory can
 override `enabled`, `feedUrl`, `safeMode` and `allowLocalUpdates`. With
 `allowLocalUpdates`, a `manifest.json` and `hook.js` in `tesl-reborn-inbox/`
