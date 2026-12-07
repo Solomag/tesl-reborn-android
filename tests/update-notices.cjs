@@ -81,7 +81,7 @@ function object(name) {
  value.ref=()=>({target:value,free:()=>calls.push([value,'free'])});
  objects.push(value);return value;
 }
-const r={Date:class extends Date {static now(){return clock;}},PLUGIN_VERSION:'1.3.1-beta',
+const r={Date:class extends Date {static now(){return clock;}},PLUGIN_VERSION:'1.4.0-beta',
  globalThis:null,persistentPath:()=>'/files',readTextFile:()=>'{"androidBuild":38}',writeTextFile:()=>true,
  NULL:null,isNull:value=>value==null,
  // op_Equality(obj, null) is Unity's destroyed-object check.
@@ -200,7 +200,7 @@ assert(r.startupVersionVisible('',false),'a missing first splash cannot hide the
 assert(!r.startupVersionVisible('',true),'real menu readiness hides the version even when Scene.get_name is stripped');
 assert(!r.startupVersionVisible('Battle',false));
 
-assert(calls.some(([o,m,v])=>m==='set_text'&&String(v).includes('Reborn 1.3.1-beta\n')&&String(v).includes('Android')),'original Reborn version and Android version have separate lines');
+assert(calls.some(([o,m,v])=>m==='set_text'&&String(v).includes('Reborn 1.4.0-beta\n')&&String(v).includes('Android')),'original Reborn version and Android version have separate lines');
 
 // The phone's player (report 24): set_renderMode is stripped and a new root
 // Canvas is not an overlay. Without a game overlay Canvas to host it, nothing

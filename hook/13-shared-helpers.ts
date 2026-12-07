@@ -1,5 +1,5 @@
   // =======================================================================
-  // Tesl Reborn plugin parity (TeslRebornPlugin 1.3.1)
+  // Tesl Reborn plugin parity (TeslRebornPlugin 1.4.0)
   //
   // The patches ported here are the ones the hook did not cover yet:
   //

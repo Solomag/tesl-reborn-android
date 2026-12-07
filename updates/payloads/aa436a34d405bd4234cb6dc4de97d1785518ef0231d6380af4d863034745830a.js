@@ -3518,8 +3518,9 @@ globalThis.Il2Cpp = Il2Cpp2;
 var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+const CONFIG_LOCAL = "http://localhost:3000/config.json";
 const CONFIG_URL = "https://tesl-reborn.com/config.json";
-const PLUGIN_VERSION = "1.3.1-beta";
+const PLUGIN_VERSION = "1.4.0-beta";
 const COMPONENT_TYPE = "win";
 const MAJOR_VERSION = "db-630167952";
 const CHANGELIST = "317259";
@@ -3545,7 +3546,7 @@ try {
 }
 const tagPtr = Memory.allocUtf8String("tesl-hook");
 function redactLog(message) {
-  return String(message).replace(/("[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]{0,40}"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"').replace(/(\\"[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]{0,40}\\"\s*:\s*\\")(?:\\\\(?:\\\\|\\"|\\[^\\"]|[^\\])|\\[^\\"]|[^\\])*(?=\\"|\\*$)/gi, "$1[REDACTED]").replace(/\b(?:Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]").replace(/((?:authorization|x-session-token)\s*:\s*)[^\r\n]*/gi, "$1[REDACTED]").replace(/\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2}/g, "[REDACTED-JWT]").replace(/(auto login as )[^\r\n]*/i, "$1[omitted]");
+  return String(message).replace(/("(?:password|encryptedAppTicket|token|sessionToken|access_token|refresh_token|authorization|x-session-token)"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"').replace(/\b(?:Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]").replace(/((?:authorization|x-session-token)\s*:\s*)[^\r\n]*/gi, "$1[REDACTED]").replace(/\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2}/g, "[REDACTED-JWT]").replace(/(auto login as )[^\r\n]*/i, "$1[omitted]");
 }
 let portLog = null;
 try {
@@ -4999,10 +5000,7 @@ const unityPlayerLoop = /* @__PURE__ */ (() => {
       }
       return value;
     };
-    const classOf = (o) => {
-      if (none(o)) throw Error("null Java object");
-      return f(31, "pointer", ["pointer"])(o);
-    };
+    const classOf = (o) => f(31, "pointer", ["pointer"])(o);
     const field = (o, name, sig) => checked(f(94, "pointer", ["pointer", "pointer", "pointer"])(classOf(o), Memory.allocUtf8String(name), Memory.allocUtf8String(sig)), `no field ${name}`);
     const values = (args) => {
       const block = Memory.alloc(8 * Math.max(1, args.length));
@@ -5549,7 +5547,7 @@ Il2Cpp.perform(() => {
   section("config redirect", () => {
     hookAttach(cls(img, "SparkleServices.FetchConfig").method("StartProcess").virtualAddress, {
       onEnter(args) {
-        args[1] = Il2Cpp.string(CONFIG_URL).handle;
+        args[1] = Il2Cpp.string(CONFIG_LOCAL).handle;
         args[2] = Il2Cpp.string(CONFIG_URL).handle;
         args[3] = ptr(1);
         log("FetchConfig.StartProcess redirected");
@@ -5731,7 +5729,7 @@ void platform_leave (GumInvocationContext * ic) { if (depth > 0) gum_invocation_
 `, { depth });
       Interceptor.attach(load, { onEnter: cm.load_enter, onLeave: cm.load_leave });
       Interceptor.attach(platform, { onLeave: cm.platform_leave });
-      globalThis.__teslBundlesKeep = [cm, depth];
+      globalThis.__teslBundlesKeep = cm;
       log("PlatformUtils.PlatformDownloadsBundles -> false while loading bundles (manifest from OBB, native)");
     } catch (error) {
       let inLoad = false;
@@ -8084,19 +8082,16 @@ void onLeave (GumInvocationContext * ic) {
         let written = 0;
         for (const f of files) {
           const path = `${target}/${f.name}`;
-          if (fileSize(path) !== f.size) {
+          if (!fileExists(path)) {
             makeDirectory(path.substring(0, path.lastIndexOf("/")));
             const out = new File(path, "wb");
-            try {
-              let done = 0;
-              while (done < f.size) {
-                const n = Math.min(4 * 1024 * 1024, f.size - done);
-                out.write(zip.read(cache, offset + done, n));
-                done += n;
-              }
-            } finally {
-              out.close();
+            let done = 0;
+            while (done < f.size) {
+              const n = Math.min(4 * 1024 * 1024, f.size - done);
+              out.write(zip.read(cache, offset + done, n));
+              done += n;
             }
+            out.close();
             written++;
           }
           offset += f.size;
@@ -11385,8 +11380,8 @@ void render_leave (GumInvocationContext * ic) { Slot * s = slot (render_camera);
         onEnter(args) {
           const self = new Il2Cpp.Object(args[0]).ref(false), ticket = ++pending2;
           schedule(1e3, () => {
+            if (ticket !== pending2) return;
             try {
-              if (ticket !== pending2) return;
               const live = self.target;
               if (!live || live.isNull()) return;
               live.method("SaveSettings").invoke();
@@ -11394,11 +11389,6 @@ void render_leave (GumInvocationContext * ic) { Slot * s = slot (render_camera);
               log(`sound settings: saved after ${name}`);
             } catch (error) {
               log(`sound settings: save failed: ${error}`);
-            } finally {
-              try {
-                self.free();
-              } catch (_) {
-              }
             }
           }, "sound settings save");
         }
@@ -13164,19 +13154,19 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
       }
     } });
   });
-  const APK_LEVEL = 4;
+  const APK_LEVEL = 3;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "New: the chat smiley opens an emoji panel in place of the keyboard (SEND, DEL, ABC to go back); keyboard emojis go out as Reborn emojis that PC players see too.",
-    ru: "\u041D\u043E\u0432\u043E\u0435: \u0441\u043C\u0430\u0439\u043B\u0438\u043A \u0432 \u0447\u0430\u0442\u0435 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u043F\u0430\u043D\u0435\u043B\u044C \u044D\u043C\u043E\u0434\u0437\u0438 \u0432\u043C\u0435\u0441\u0442\u043E \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B (SEND \u2014 \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C, DEL \u2014 \u0441\u0442\u0435\u0440\u0435\u0442\u044C, ABC \u2014 \u043D\u0430\u0437\u0430\u0434); \u044D\u043C\u043E\u0434\u0437\u0438 \u0441 \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B \u0443\u0445\u043E\u0434\u044F\u0442 \u043A\u0430\u043A \u044D\u043C\u043E\u0434\u0437\u0438 Reborn \u0438 \u0432\u0438\u0434\u043D\u044B \u0438\u0433\u0440\u043E\u043A\u0430\u043C \u043D\u0430 \u041F\u041A.",
-    de: "Neu: Der Smiley im Chat \xF6ffnet statt der Tastatur ein Emoji-Feld (SEND senden, DEL l\xF6schen, ABC zur\xFCck); Tastatur-Emojis gehen als Reborn-Emojis raus, die auch PC-Spieler sehen.",
-    es: "Novedades: el emoticono del chat abre un panel de emojis en lugar del teclado (SEND enviar, DEL borrar, ABC volver); los emojis del teclado se env\xEDan como emojis de Reborn que tambi\xE9n ven los jugadores de PC.",
-    fr: "Nouveau : le smiley du chat ouvre un panneau d\u2019emojis \xE0 la place du clavier (SEND envoyer, DEL effacer, ABC revenir) ; les emojis du clavier partent en emojis Reborn, visibles aussi des joueurs PC.",
-    it: "Novit\xE0: lo smile della chat apre un pannello di emoji al posto della tastiera (SEND invia, DEL cancella, ABC torna); le emoji della tastiera partono come emoji Reborn, visibili anche ai giocatori PC.",
-    pl: "Nowe: bu\u017Aka w czacie otwiera panel emoji zamiast klawiatury (SEND wy\u015Blij, DEL usu\u0144, ABC powr\xF3t); emoji z klawiatury s\u0105 wysy\u0142ane jako emoji Reborn, widoczne te\u017C dla graczy na PC.",
-    pt: "Novo: o smiley do chat abre um painel de emojis no lugar do teclado (SEND enviar, DEL apagar, ABC voltar); os emojis do teclado v\xE3o como emojis do Reborn, que os jogadores de PC tamb\xE9m veem.",
-    tr: "Yeni: sohbetteki g\xFClen y\xFCz klavye yerine bir emoji paneli a\xE7ar (SEND g\xF6nder, DEL sil, ABC geri); klavye emojileri PC oyuncular\u0131n\u0131n da g\xF6rd\xFC\u011F\xFC Reborn emojileri olarak gider.",
-    zh: "\u65B0\u5185\u5BB9\uFF1A\u804A\u5929\u4E2D\u7684\u7B11\u8138\u6309\u94AE\u4F1A\u5728\u952E\u76D8\u4F4D\u7F6E\u6253\u5F00\u8868\u60C5\u9762\u677F\uFF08SEND \u53D1\u9001\u3001DEL \u5220\u9664\u3001ABC \u8FD4\u56DE\u952E\u76D8\uFF09\uFF1B\u952E\u76D8\u8868\u60C5\u4F1A\u4EE5 Reborn \u8868\u60C5\u53D1\u9001\uFF0CPC \u73A9\u5BB6\u4E5F\u80FD\u770B\u5230\u3002"
+    en: "Up to date with Reborn 1.4.0-beta: the game now reports the new Reborn version to the server, so this release's matchmaking, quest and card fixes apply to Android too.",
+    ru: "\u041E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u043E \u0434\u043E Reborn 1.4.0-beta: \u0438\u0433\u0440\u0430 \u0441\u043E\u043E\u0431\u0449\u0430\u0435\u0442 \u0441\u0435\u0440\u0432\u0435\u0440\u0443 \u043D\u043E\u0432\u0443\u044E \u0432\u0435\u0440\u0441\u0438\u044E Reborn, \u0442\u0430\u043A \u0447\u0442\u043E \u0438\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F \u043F\u043E\u0434\u0431\u043E\u0440\u0430 \u0441\u043E\u043F\u0435\u0440\u043D\u0438\u043A\u043E\u0432, \u0437\u0430\u0434\u0430\u043D\u0438\u0439 \u0438 \u043A\u0430\u0440\u0442 \u0438\u0437 \u044D\u0442\u043E\u0433\u043E \u0432\u044B\u043F\u0443\u0441\u043A\u0430 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u044E\u0442 \u0438 \u043D\u0430 Android.",
+    de: "Auf dem Stand von Reborn 1.4.0-beta: Das Spiel meldet dem Server die neue Reborn-Version, damit die Korrekturen an Spielersuche, Quests und Karten auch auf Android gelten.",
+    es: "Al d\xEDa con Reborn 1.4.0-beta: el juego informa al servidor de la nueva versi\xF3n de Reborn, as\xED que las mejoras de emparejamiento, misiones y cartas tambi\xE9n se aplican en Android.",
+    fr: "\xC0 jour avec Reborn 1.4.0-beta : le jeu annonce la nouvelle version de Reborn au serveur, donc les corrections de matchmaking, de qu\xEAtes et de cartes s\u2019appliquent aussi sur Android.",
+    it: "Aggiornato a Reborn 1.4.0-beta: il gioco comunica al server la nuova versione di Reborn, cos\xEC le correzioni a matchmaking, missioni e carte valgono anche su Android.",
+    pl: "Zgodne z Reborn 1.4.0-beta: gra zg\u0142asza serwerowi now\u0105 wersj\u0119 Reborn, wi\u0119c poprawki dobierania graczy, zada\u0144 i kart dzia\u0142aj\u0105 te\u017C na Androidzie.",
+    pt: "Atualizado para o Reborn 1.4.0-beta: o jogo informa ao servidor a nova vers\xE3o do Reborn, ent\xE3o as corre\xE7\xF5es de pareamento, miss\xF5es e cartas valem tamb\xE9m no Android.",
+    tr: "Reborn 1.4.0-beta ile g\xFCncel: oyun sunucuya yeni Reborn s\xFCr\xFCm\xFCn\xFC bildirir, b\xF6ylece bu s\xFCr\xFCmdeki e\u015Fle\u015Ftirme, g\xF6rev ve kart d\xFCzeltmeleri Android'de de ge\xE7erli olur.",
+    zh: "\u5DF2\u66F4\u65B0\u81F3 Reborn 1.4.0-beta\uFF1A\u6E38\u620F\u4F1A\u5411\u670D\u52A1\u5668\u62A5\u544A\u65B0\u7684 Reborn \u7248\u672C\uFF0C\u672C\u6B21\u7684\u5339\u914D\u3001\u4EFB\u52A1\u548C\u5361\u724C\u4FEE\u590D\u540C\u6837\u9002\u7528\u4E8E Android\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
@@ -13968,7 +13958,6 @@ Android ${Number.isSafeInteger(revision) ? patchVersion(revision) : "embedded"}$
     let nextPoll = 0, queued = false;
     hookAttach(cls(img, "SparkleServices.ServicesManager").method("Update", 0).virtualAddress, {
       onLeave() {
-        globalThis.__teslFrameHookAt = Date.now();
         if (queued || Date.now() < nextPoll) return;
         queued = true;
         nextPoll = Date.now() + 250;
@@ -13983,7 +13972,6 @@ Android ${Number.isSafeInteger(revision) ? patchVersion(revision) : "embedded"}$
         }, "banner tick");
       }
     });
-    globalThis.__teslFrameHookInstalled = true;
     schedule(8e3, () => {
       try {
         const setup = read(`${persistentPath()}/tesl-reborn-setup.json`) || {};
@@ -14004,7 +13992,7 @@ Android ${Number.isSafeInteger(revision) ? patchVersion(revision) : "embedded"}$
         log("updater: prelaunch gate handled this start");
         return;
       }
-      if (failed) log(`updater: the launcher check ended "${prelaunch?.status ?? "no record"}"; checking here`);
+      if (failed) log(`updater: the launcher check ended "${prelaunch.status}"; checking here`);
       notices.check(updateGet);
     });
   }
@@ -14179,23 +14167,15 @@ Android ${Number.isSafeInteger(revision) ? patchVersion(revision) : "embedded"}$
       const key = popup.handle.toString();
       if (pending2.has(key)) return;
       pending2.add(key);
-      const root = popup.ref(false);
       const attempt = (step) => schedule([400, 1200, 2500][step], () => {
         let done = false;
         try {
-          const live = root.target;
-          done = !live || isNull(live) || !unityAlive(live) || fit(live) === true;
+          done = !unityAlive(popup) || fit(popup) === true;
         } catch (error) {
           log(`popup fit failed: ${error}`);
         }
         if (!done && step < 2) attempt(step + 1);
-        else {
-          pending2.delete(key);
-          try {
-            root.free();
-          } catch (_) {
-          }
-        }
+        else pending2.delete(key);
       }, "popup fit");
       attempt(0);
     };
@@ -14383,19 +14363,6 @@ ${stack}`);
     config.feedUrl = MAIN_TEST_FEED;
     return io.write(JSON.stringify(config)) ? "migrated" : "write-failed";
   }
-  function patchHealth(s, now) {
-    if (!s.lastFrame) {
-      if (!s.frameHook && now - s.started > 6e4) return "accept-unchecked";
-      s.healthySince = 0;
-      return "wait";
-    }
-    if (now - s.lastFrame > 3e3) {
-      s.healthySince = 0;
-      return "wait";
-    }
-    if (!s.healthySince) s.healthySince = now;
-    return now - s.healthySince >= 15e3 ? "accept" : "wait";
-  }
   section("Reborn Android updater and diagnostics", () => {
     try {
       const path = `${persistentPath()}/tesl-reborn-updater.json`;
@@ -14416,14 +14383,27 @@ ${stack}`);
     }
     const updater = globalThis.TeslRebornUpdater;
     if (updater) {
-      const health = { started: Date.now(), healthySince: 0, lastFrame: 0, frameHook: false };
+      let healthySince = 0;
+      const watchStarted = Date.now();
       const healthWatch = setInterval(() => {
-        health.lastFrame = Math.max(Number(globalThis.__teslLastFrameAt || 0), Number(globalThis.__teslFrameHookAt || 0));
-        health.frameHook = globalThis.__teslFrameHookInstalled === true;
-        const step = patchHealth(health, Date.now());
-        if (step === "wait") return;
+        const lastFrame = Number(globalThis.__teslLastFrameAt || 0), now = Date.now();
+        if (!lastFrame && now - watchStarted > 6e4) {
+          clearInterval(healthWatch);
+          log("updater: no frame reports; patch accepted without the frame check");
+          try {
+            updater.ready();
+          } catch (error) {
+            log(`updater: ready failed: ${error}`);
+          }
+          return;
+        }
+        if (!lastFrame || now - lastFrame > 3e3) {
+          healthySince = 0;
+          return;
+        }
+        if (!healthySince) healthySince = now;
+        if (now - healthySince < 15e3) return;
         clearInterval(healthWatch);
-        if (step === "accept-unchecked") log("updater: no frame reports; patch accepted without the frame check");
         try {
           updater.ready();
         } catch (error) {

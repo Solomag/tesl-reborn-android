@@ -3519,7 +3519,7 @@ var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 const CONFIG_URL = "https://tesl-reborn.com/config.json";
-const PLUGIN_VERSION = "1.3.1-beta";
+const PLUGIN_VERSION = "1.4.0-beta";
 const COMPONENT_TYPE = "win";
 const MAJOR_VERSION = "db-630167952";
 const CHANGELIST = "317259";
@@ -13167,16 +13167,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "New: the chat smiley opens an emoji panel in place of the keyboard (SEND, DEL, ABC to go back); keyboard emojis go out as Reborn emojis that PC players see too.",
-    ru: "\u041D\u043E\u0432\u043E\u0435: \u0441\u043C\u0430\u0439\u043B\u0438\u043A \u0432 \u0447\u0430\u0442\u0435 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u043F\u0430\u043D\u0435\u043B\u044C \u044D\u043C\u043E\u0434\u0437\u0438 \u0432\u043C\u0435\u0441\u0442\u043E \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B (SEND \u2014 \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C, DEL \u2014 \u0441\u0442\u0435\u0440\u0435\u0442\u044C, ABC \u2014 \u043D\u0430\u0437\u0430\u0434); \u044D\u043C\u043E\u0434\u0437\u0438 \u0441 \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B \u0443\u0445\u043E\u0434\u044F\u0442 \u043A\u0430\u043A \u044D\u043C\u043E\u0434\u0437\u0438 Reborn \u0438 \u0432\u0438\u0434\u043D\u044B \u0438\u0433\u0440\u043E\u043A\u0430\u043C \u043D\u0430 \u041F\u041A.",
-    de: "Neu: Der Smiley im Chat \xF6ffnet statt der Tastatur ein Emoji-Feld (SEND senden, DEL l\xF6schen, ABC zur\xFCck); Tastatur-Emojis gehen als Reborn-Emojis raus, die auch PC-Spieler sehen.",
-    es: "Novedades: el emoticono del chat abre un panel de emojis en lugar del teclado (SEND enviar, DEL borrar, ABC volver); los emojis del teclado se env\xEDan como emojis de Reborn que tambi\xE9n ven los jugadores de PC.",
-    fr: "Nouveau : le smiley du chat ouvre un panneau d\u2019emojis \xE0 la place du clavier (SEND envoyer, DEL effacer, ABC revenir) ; les emojis du clavier partent en emojis Reborn, visibles aussi des joueurs PC.",
-    it: "Novit\xE0: lo smile della chat apre un pannello di emoji al posto della tastiera (SEND invia, DEL cancella, ABC torna); le emoji della tastiera partono come emoji Reborn, visibili anche ai giocatori PC.",
-    pl: "Nowe: bu\u017Aka w czacie otwiera panel emoji zamiast klawiatury (SEND wy\u015Blij, DEL usu\u0144, ABC powr\xF3t); emoji z klawiatury s\u0105 wysy\u0142ane jako emoji Reborn, widoczne te\u017C dla graczy na PC.",
-    pt: "Novo: o smiley do chat abre um painel de emojis no lugar do teclado (SEND enviar, DEL apagar, ABC voltar); os emojis do teclado v\xE3o como emojis do Reborn, que os jogadores de PC tamb\xE9m veem.",
-    tr: "Yeni: sohbetteki g\xFClen y\xFCz klavye yerine bir emoji paneli a\xE7ar (SEND g\xF6nder, DEL sil, ABC geri); klavye emojileri PC oyuncular\u0131n\u0131n da g\xF6rd\xFC\u011F\xFC Reborn emojileri olarak gider.",
-    zh: "\u65B0\u5185\u5BB9\uFF1A\u804A\u5929\u4E2D\u7684\u7B11\u8138\u6309\u94AE\u4F1A\u5728\u952E\u76D8\u4F4D\u7F6E\u6253\u5F00\u8868\u60C5\u9762\u677F\uFF08SEND \u53D1\u9001\u3001DEL \u5220\u9664\u3001ABC \u8FD4\u56DE\u952E\u76D8\uFF09\uFF1B\u952E\u76D8\u8868\u60C5\u4F1A\u4EE5 Reborn \u8868\u60C5\u53D1\u9001\uFF0CPC \u73A9\u5BB6\u4E5F\u80FD\u770B\u5230\u3002"
+    en: "Up to date with Reborn 1.4.0-beta: the game now reports the new Reborn version to the server, so this release's matchmaking, quest and card fixes apply to Android too.",
+    ru: "\u041E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u043E \u0434\u043E Reborn 1.4.0-beta: \u0438\u0433\u0440\u0430 \u0441\u043E\u043E\u0431\u0449\u0430\u0435\u0442 \u0441\u0435\u0440\u0432\u0435\u0440\u0443 \u043D\u043E\u0432\u0443\u044E \u0432\u0435\u0440\u0441\u0438\u044E Reborn, \u0442\u0430\u043A \u0447\u0442\u043E \u0438\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F \u043F\u043E\u0434\u0431\u043E\u0440\u0430 \u0441\u043E\u043F\u0435\u0440\u043D\u0438\u043A\u043E\u0432, \u0437\u0430\u0434\u0430\u043D\u0438\u0439 \u0438 \u043A\u0430\u0440\u0442 \u0438\u0437 \u044D\u0442\u043E\u0433\u043E \u0432\u044B\u043F\u0443\u0441\u043A\u0430 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u044E\u0442 \u0438 \u043D\u0430 Android.",
+    de: "Auf dem Stand von Reborn 1.4.0-beta: Das Spiel meldet dem Server die neue Reborn-Version, damit die Korrekturen an Spielersuche, Quests und Karten auch auf Android gelten.",
+    es: "Al d\xEDa con Reborn 1.4.0-beta: el juego informa al servidor de la nueva versi\xF3n de Reborn, as\xED que las mejoras de emparejamiento, misiones y cartas tambi\xE9n se aplican en Android.",
+    fr: "\xC0 jour avec Reborn 1.4.0-beta : le jeu annonce la nouvelle version de Reborn au serveur, donc les corrections de matchmaking, de qu\xEAtes et de cartes s\u2019appliquent aussi sur Android.",
+    it: "Aggiornato a Reborn 1.4.0-beta: il gioco comunica al server la nuova versione di Reborn, cos\xEC le correzioni a matchmaking, missioni e carte valgono anche su Android.",
+    pl: "Zgodne z Reborn 1.4.0-beta: gra zg\u0142asza serwerowi now\u0105 wersj\u0119 Reborn, wi\u0119c poprawki dobierania graczy, zada\u0144 i kart dzia\u0142aj\u0105 te\u017C na Androidzie.",
+    pt: "Atualizado para o Reborn 1.4.0-beta: o jogo informa ao servidor a nova vers\xE3o do Reborn, ent\xE3o as corre\xE7\xF5es de pareamento, miss\xF5es e cartas valem tamb\xE9m no Android.",
+    tr: "Reborn 1.4.0-beta ile g\xFCncel: oyun sunucuya yeni Reborn s\xFCr\xFCm\xFCn\xFC bildirir, b\xF6ylece bu s\xFCr\xFCmdeki e\u015Fle\u015Ftirme, g\xF6rev ve kart d\xFCzeltmeleri Android'de de ge\xE7erli olur.",
+    zh: "\u5DF2\u66F4\u65B0\u81F3 Reborn 1.4.0-beta\uFF1A\u6E38\u620F\u4F1A\u5411\u670D\u52A1\u5668\u62A5\u544A\u65B0\u7684 Reborn \u7248\u672C\uFF0C\u672C\u6B21\u7684\u5339\u914D\u3001\u4EFB\u52A1\u548C\u5361\u724C\u4FEE\u590D\u540C\u6837\u9002\u7528\u4E8E Android\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
