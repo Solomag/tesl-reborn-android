@@ -17,7 +17,7 @@ goes up when a new APK is needed), the second the patch. A Builder is
   Retry) on the second start: when the Reborn server fails the sign-in by
   device (an error answer or no answer), the game signs in with the saved
   password instead, once, without asking the server again. Seen on a Galaxy
-  S24+ after the server update.
+  S24+.
 
 ## v4.325 — new APK — Stable
 
