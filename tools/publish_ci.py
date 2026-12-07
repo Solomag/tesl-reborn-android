@@ -127,6 +127,10 @@ def plan(channel, expected, root=ROOT, fetch=fetch_json, log=print, settings=Non
     """root: the checkout to publish from. settings: runtime/channel.json of
     this script's own checkout (main in CI), not of root, unless given."""
     settings = settings or settings_of(ROOT)
+    # The checkout is data from another branch: never write through a link.
+    for path in [root / 'CHANGELOG.md', root / 'updates', *(root / 'updates').iterdir()]:
+        if path.is_symlink():
+            raise SystemExit(f'{path} is a symbolic link')
     code, revision, version = source(channel, root, settings)
     if revision != expected:
         raise SystemExit(f'The {channel} channel would get revision {revision}, not {expected}')

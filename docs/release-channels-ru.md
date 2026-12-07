@@ -99,8 +99,12 @@ Workflow запускается с `main` и берёт `tools/` из `main`, п
 **N** (тот, что отдаёт тестовая лента). `verify` проверяет, что `main` —
 предок тестовой ветки, что тестовый манифест подписан закреплённым ключом и что
 живая тестовая лента отдаёт именно этот payload, и что вершина ветки — всё ещё
-сборка этого патча (`runtime/manifest.json` с тем же SHA-256; иначе в `main`
-попала бы и более поздняя, непроверенная работа). Push тестовой ветки и `main`
+сборка этого патча: после коммита, последним менявшего
+`updates/test/manifest.json`, изменились только `updates/` и `CHANGELOG.md`, а
+`runtime/manifest.json` с тем же SHA-256 (иначе в `main` попала бы и более
+поздняя, непроверенная работа). Диапазон с изменениями в `.github/workflows/`
+тоже отклоняется: `GITHUB_TOKEN` не может двигать ветку через изменения
+workflow, такое продвижение один раз делается вручную. Push тестовой ветки и `main`
 — один атомарный (двигаются обе или ни одна). `publish` подписывает
 stable-манифест, переносит пометку «— Stable» в `CHANGELOG.md` на
 `v<уровень>.N`, коммитит, пушит тестовую ветку, перематывает `main` и чистит
@@ -112,8 +116,7 @@ stable-зеркало.
 PYTHONPATH=tools python tools/publish_ci.py publish --channel stable --revision N
 git add updates/ CHANGELOG.md   # манифест, удалённые payload'ы, пометка Stable
 git commit -m "Promote patch N to stable"
-git push origin HEAD:android-ui-and-update-loader
-git push origin HEAD:main
+git push --atomic origin HEAD:android-ui-and-update-loader HEAD:main
 python tools/purge_mirror.py --channel stable
 ```
 

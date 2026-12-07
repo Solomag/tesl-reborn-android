@@ -168,8 +168,12 @@ With GitHub Actions: *Publish patch*, branch **main**, channel **stable**,
 patch number **N** (the one the test feed serves). `verify` checks that `main`
 is an ancestor of the test branch, that the test manifest is signed with the
 pinned key, that the live test feed serves that very payload, and that the
-branch tip is still the build of that patch (`runtime/manifest.json` names
-the same SHA-256; otherwise `main` would also get later, untested work).
+branch tip is still the build of that patch: since the commit that last
+changed `updates/test/manifest.json` only `updates/` and `CHANGELOG.md` may
+differ, and `runtime/manifest.json` names the same SHA-256 (otherwise `main`
+would also get later, untested work). A range that changes
+`.github/workflows/` is refused too: `GITHUB_TOKEN` may not move a branch
+across workflow changes, so such a promotion is done once by hand.
 `publish` signs the stable manifest, moves the "— Stable" mark in
 `CHANGELOG.md` to `v<level>.N`, commits, pushes the test branch and `main` in
 one atomic push (both move or neither), and refreshes the stable mirror.
@@ -180,8 +184,7 @@ By hand (fallback):
 PYTHONPATH=tools python tools/publish_ci.py publish --channel stable --revision N
 git add updates/ CHANGELOG.md   # the manifest, removed payloads, the Stable mark
 git commit -m "Promote patch N to stable"
-git push origin HEAD:android-ui-and-update-loader
-git push origin HEAD:main
+git push --atomic origin HEAD:android-ui-and-update-loader HEAD:main
 python tools/purge_mirror.py --channel stable
 ```
 

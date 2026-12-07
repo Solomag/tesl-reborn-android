@@ -43,12 +43,24 @@ jobs:
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Stable is a fast-forward of main
         if: inputs.channel == 'stable'
-        run: git merge-base --is-ancestor origin/main HEAD || { echo "::error::main has commits the test branch lacks"; exit 1; }
+        run: |
+          git merge-base --is-ancestor origin/main HEAD || { echo "::error::main has commits the test branch lacks"; exit 1; }
+          # GITHUB_TOKEN may not move a branch across workflow-file changes.
+          if [ -n "$(git diff --name-only origin/main HEAD -- .github/workflows)" ]; then
+            echo "::error::Workflow files changed since main; promote this once by hand"; exit 1
+          fi
+          # main gets the whole tip: since the test publish of this patch only
+          # the changelog may have changed, nothing that was never tested.
+          published=$(git log -1 --format=%H -- updates/test/manifest.json)
+          changed=$(git diff --name-only "$published" HEAD -- . ':!CHANGELOG.md' ':!updates')
+          if [ -n "$changed" ]; then
+            echo "::error::The test branch changed after its test publish: $changed"; exit 1
+          fi
       - uses: actions/setup-node@v4
         if: inputs.channel == 'test'
         with:
           node-version: '20'
-          cache: npm
+          # No cache: test-branch code must not fill a cache main restores.
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -79,6 +91,8 @@ jobs:
 
   publish:
     needs: verify
+    # The environment allows only main as well; this holds if it is misconfigured.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     # Required reviewers and the "main only" branch rule live on the environment.
