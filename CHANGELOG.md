@@ -11,7 +11,7 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
-## v4.325 — new APK
+## v4.325 — new APK — Stable
 
 - **New APK:** the game accepts only patches signed by the project, and
   looks for them only at the project's address. Someone on the same network,
@@ -37,7 +37,7 @@ goes up when a new APK is needed), the second the patch. A Builder is
 - The login screen gets Reborn's button row and a **Forgot password?**
   button that opens the Reborn site (not yet checked on a phone).
 
-## v3.322 — Stable
+## v3.322
 
 - Up to date with the PC release **Reborn 1.4.0-beta**: the game now tells
   the server it runs Reborn 1.4.0-beta (it said 1.3.1-beta). That release's
