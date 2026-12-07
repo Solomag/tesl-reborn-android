@@ -14925,7 +14925,8 @@ ${stack}`);
     localization.method("GetText", 1);
     localization.method("TryGetText", 2);
     const fixUp = cls(img, "DynamicTextUtilities").methods.find((x) => x.name === "GetFixedUpCardDescription" && x.parameterCount === 1 && x.parameters[0].type.name === "System.String");
-    const keywordKey = cls(img, "CardHangersController").method("GetKeywordTitleLocKey", 1);
+    const hangers = cls(img, "CardHangersController"), keywordKey = hangers.method("GetKeywordTitleLocKey", 1);
+    let hangersReady = false;
     const ownedAndNew = cls(img, "UIDeckUtils").method("IsCardTypeOwnedAndNew", 2);
     const gameManager = cls(img, "SPTESL.GameManager"), lookUp = gameManager.method("LookUpCardDefinition", 1);
     const boolAttribute = cls(img, "SPTESL.BoolAttribute"), intAttribute = cls(img, "SPTESL.IntAttribute");
@@ -14936,14 +14937,32 @@ ${stack}`);
     };
     const subtypeNames = enumNames("SPTESL.CardSubtype"), mechanicNames = enumNames("SPTESL.UIGameMechanicTypes");
     log(`collection search: ${subtypeNames.size} subtypes, ${mechanicNames.size} mechanics`);
-    let lm = null, lmGetText = null, lmTryGetText = null, gm = null;
-    const text = (key) => String(lmGetText.invoke(Il2Cpp.string(key))?.content || "");
-    function tryText(key) {
+    let lm = null, lmGetText = null, lmTryGetText = null, gmLookUp = null;
+    const texts = /* @__PURE__ */ new Map(), maybeTexts = /* @__PURE__ */ new Map();
+    const text = (key) => {
+      let v = texts.get(key);
+      if (v === void 0) {
+        v = rawText(key);
+        texts.set(key, v);
+      }
+      return v;
+    };
+    const tryText = (key) => {
+      let v = maybeTexts.get(key);
+      if (v === void 0) {
+        v = rawTryText(key);
+        maybeTexts.set(key, v);
+      }
+      return v;
+    };
+    const rawText = (key) => content(lmGetText.invoke(Il2Cpp.string(key)));
+    function rawTryText(key) {
       const out = Il2Cpp.reference(Il2Cpp.string(""));
       if (!lmTryGetText.invoke(Il2Cpp.string(key), out)) return null;
-      return String(out.value?.content || "");
+      return content(out.value);
     }
-    const str = (o, name) => String(o.field(name).value?.content || "");
+    const content = (v) => isNull(v) ? "" : String(v.content ?? "");
+    const str = (o, name) => content(o.field(name).value);
     const rawKey = (o, name) => {
       const v = o.field(name).value;
       return isNull(v) ? "" : str(v, "RawKey");
@@ -14956,24 +14975,84 @@ ${stack}`);
     }
     const subtypesOf = (o) => listItems(o.field("Subtypes").value).map(enumVal);
     const squash = (s) => s.replace(/ /g, "").toLowerCase();
+    let stage = "", stageAt = 0, readErrors = 0;
+    const offsets = {
+      attributes: cls(img, "SPTESL.Entity").field("EntityAttributes").offset,
+      name: cls(img, "SPTESL.Attribute").field("Name").offset,
+      boolValue: boolAttribute.field("Value").offset,
+      intValue: intAttribute.field("Value").offset,
+      data: 4 * Process.pointerSize
+    };
+    function listLayout(card) {
+      if (offsets.items !== void 0) return;
+      const list = card.field("EntityAttributes").value;
+      offsets.items = list.class.field("_items").offset;
+      offsets.size = list.class.field("_size").offset;
+    }
+    const stageMs = {};
+    function mark(next) {
+      const now = Date.now();
+      if (stage) stageMs[stage] = (stageMs[stage] || 0) + now - stageAt;
+      stage = next;
+      stageAt = now;
+    }
+    const attributeKinds = /* @__PURE__ */ new Map(), keywordKeys = /* @__PURE__ */ new Map();
+    function attributeKind(pointer) {
+      const id = pointer.toString();
+      let kind = attributeKinds.get(id);
+      if (kind === void 0) {
+        const klass = new Il2Cpp.Class(pointer);
+        const is = (k) => klass.handle.equals(k.handle) || klass.isSubclassOf(k, false);
+        kind = is(boolAttribute) ? 1 : is(intAttribute) ? 2 : 0;
+        attributeKinds.set(id, kind);
+      }
+      return kind;
+    }
+    const attributeType = cls(img, "SPTESL.Attribute").field("Name").type.class;
+    function keywordLocKey(n) {
+      let key = keywordKeys.get(n);
+      if (key === void 0) {
+        if (!hangersReady) {
+          hangers.initialize();
+          hangersReady = true;
+        }
+        try {
+          key = content(keywordKey.invoke(enumBox(attributeType, n)));
+        } catch (_) {
+          key = "";
+        }
+        keywordKeys.set(n, key);
+      }
+      return key;
+    }
     function metadata(card, id, cardSubtypes) {
+      listLayout(card);
+      mark("name");
       const nameKey = rawKey(card, "NameKey"), name = (nameKey ? text(nameKey) : str(card, "Name")).toLowerCase();
+      mark("description");
       const descriptionKey = rawKey(card, "DescriptionKey");
-      const fixedUp = String(fixUp.invoke(Il2Cpp.string(descriptionKey ? text(descriptionKey) : str(card, "Description")))?.content || "");
+      const fixedUp = content(fixUp.invoke(Il2Cpp.string(descriptionKey ? text(descriptionKey) : str(card, "Description"))));
+      mark("icons");
       const icons = new Set(collectionDescriptionIcons(fixedUp).map((key) => text(key).toLowerCase()));
+      mark("keywords");
       const keywords = /* @__PURE__ */ new Set();
-      for (const attribute of listItems(card.field("EntityAttributes").value)) {
-        if (isNull(attribute)) continue;
-        const klass = attribute.class, is = (k) => klass.handle.equals(k.handle) || klass.isSubclassOf(k, false);
-        const on = is(boolAttribute) ? !!attribute.field("Value").value : is(intAttribute) ? Number(attribute.field("Value").value) > 0 : false;
+      const list = card.handle.add(offsets.attributes).readPointer();
+      const array = list.isNull() ? NULL : list.add(offsets.items).readPointer();
+      const size = array.isNull() ? 0 : list.add(offsets.size).readS32();
+      for (let i = 0; i < size; i++) {
+        const attribute = array.add(offsets.data + i * Process.pointerSize).readPointer();
+        if (attribute.isNull()) continue;
+        const kind2 = attributeKind(attribute.readPointer());
+        const on = kind2 === 1 ? attribute.add(offsets.boolValue).readU8() !== 0 : kind2 === 2 ? attribute.add(offsets.intValue).readS32() > 0 : false;
         if (!on) continue;
-        const key = String(keywordKey.invoke(attribute.field("Name").value)?.content || "");
+        const key = keywordLocKey(attribute.add(offsets.name).readS32());
         if (key) keywords.add(squash(text(key)));
       }
+      mark("subtypes");
       const subTypes = /* @__PURE__ */ new Set();
       let definition = null;
       try {
-        definition = gm.method(lookUp.name, 1).overload("System.Int32").invoke(id);
+        definition = gmLookUp.invoke(id);
       } catch (_) {
       }
       for (const s of [...isNull(definition) ? [] : subtypesOf(definition), ...cardSubtypes]) {
@@ -14988,28 +15067,34 @@ ${stack}`);
         const found = tryText("gameterm." + kind) ?? tryText("enum.hydra.enums.CardTypes." + kind);
         if (found != null) subTypes.add(squash(found));
       }
+      mark("mechanics");
       const mechanics = /* @__PURE__ */ new Set();
       for (const entry of listItems(card.field("MechanicsEntries").value)) {
         if (isNull(entry)) continue;
         const found = tryText("gameterm." + (mechanicNames.get(enumVal(entry.field("MechanicType").value)) || ""));
         if (found != null) mechanics.add(squash(found));
       }
+      mark("tokens");
       const tokens = /* @__PURE__ */ new Set();
       const tokenKey = nameKey === "2020.Cards.SmugglerUnderboss.Name" ? "2020.Cards.SmugglerUnderboss.Tokens" : rawKey(card, "AdditionalSearchTokensKey");
       const tokenText = tokenKey ? tryText(tokenKey) : null;
       if (tokenText) for (const t of tokenText.split(",")) tokens.add(t.toLowerCase());
+      mark("");
       return { name, abbreviation: collectionInitials(name), description: collectionPlain(fixedUp), icons, keywords, subTypes, mechanics, tokens };
     }
     const cache = /* @__PURE__ */ new Map();
+    let readFailures = 0;
     let cacheLanguage = -1, words = null, terms = [], built = 0, buildMs = 0;
     function refreshWords() {
       lm = localization.method("get_Instance", 0).invoke();
       lmGetText = lm.method("GetText", 1);
       lmTryGetText = lm.method("TryGetText", 2);
-      gm = gameManager.method("get_Instance", 0).invoke();
+      gmLookUp = gameManager.method("get_Instance", 0).invoke().method(lookUp.name, 1).overload("System.Int32");
       const language = enumVal(lm.method(currentLanguage.name, 0).invoke());
       if (language !== cacheLanguage) {
         cache.clear();
+        texts.clear();
+        maybeTexts.clear();
         cacheLanguage = language;
         words = null;
       }
@@ -15032,7 +15117,10 @@ ${stack}`);
           try {
             entry.data = metadata(card, id, subtypes);
           } catch (error) {
-            log(`collection search: card ${id}: ${error}`);
+            const at = stage;
+            mark("");
+            readErrors++;
+            if (++readFailures <= 3) log(`collection search: card ${id} at ${at}: ${error} ${error?.stack || ""}`);
             entry.data = {
               name: "",
               abbreviation: "",
@@ -15055,7 +15143,7 @@ ${stack}`);
     let failures = 0;
     changed.implementation = function(value) {
       try {
-        terms = parseCollectionQuery(value?.content || "");
+        terms = parseCollectionQuery(content(value));
         refreshWords();
       } catch (error) {
         terms = [];
@@ -15063,7 +15151,7 @@ ${stack}`);
       }
       const t0 = Date.now(), before = built, beforeMs = buildMs;
       const result = changed.invokeRaw(this.handle, value);
-      if (terms.length) log(`collection search: ${terms.length} term(s) filtered in ${Date.now() - t0} ms (${built - before} cards read in ${buildMs - beforeMs} ms)`);
+      log(`collection search: ${terms.length} term(s) filtered in ${Date.now() - t0} ms (${built - before} cards read in ${buildMs - beforeMs} ms; ${readErrors} failed; ${JSON.stringify(stageMs)})`);
       return result;
     };
     visible.implementation = function(cardType, card, isPremium) {
