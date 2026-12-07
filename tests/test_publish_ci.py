@@ -179,6 +179,8 @@ class WorkflowTest(unittest.TestCase):
         verify, publish = text.split('\n  publish:\n')
         self.assertIn('--atomic', publish, 'stable moves both branches or neither')
         self.assertIn('--require-hashes', publish)
+        self.assertIn('github.triggering_actor != github.repository_owner', verify, 'only the owner publishes')
+        self.assertIn('StrictHostKeyChecking=yes', publish)
         self.assertIn("if: github.ref == 'refs/heads/main'", publish)
         self.assertIn('ref: ${{ github.sha }}\n          path: ci\n', publish, "main's tools")
         self.assertEqual(publish.count('persist-credentials: false'), 2, 'no token left in either checkout')

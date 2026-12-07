@@ -104,10 +104,12 @@ the private key from `TESL_CORE_SIGNING_KEY` or
 - Whoever has it can ship code to every phone: never commit it, never put it
   in a chat, a log or a repository secret. In GitHub it is only the
   environment secret `CORE_SIGNING_KEY` of the `release` environment, which
-  runs only from `main`. It has no required reviewers, so whoever may start
-  workflows (write access to the repository, or a token with it, such as
-  the `gh` login Claude uses) can publish a patch: keep the collaborators to
-  the owner. Only the
+  runs only from `main`. It has no required reviewers, so that Claude (with
+  the owner's `gh` login) can publish by itself; instead the workflow stops
+  unless the repository owner started it (also for re-runs). Other
+  collaborators change the channel branches only through pull requests the
+  owner approves (ruleset below), so nothing reaches a feed without the
+  owner. Only the
   `publish` job sees it. Every program there comes from `main`: the scripts
   and the pinned key are `main`'s, the test branch gives only files to sign,
   so a push to the test branch cannot run code next to the key. The job
@@ -124,8 +126,20 @@ the private key from `TESL_CORE_SIGNING_KEY` or
   (`-----BEGIN PRIVATE KEY-----` … `-----END PRIVATE KEY-----`).
   `Publish patch` is started from `main` and runs `main`'s `tools/`, so the
   workflow first reaches `main` the usual way: the test branch, then a
-  promotion (fast-forward) by hand. `main` must have no branch protection
-  that blocks `github-actions[bot]` pushes.
+  promotion (fast-forward) by hand.
+- Pull requests for collaborators (once): *Settings → Rules → Rulesets →
+  New branch ruleset* `channel branches`, enforcement *Active*; targets
+  `main` and `android-ui-and-update-loader`; rules *Restrict deletions*,
+  *Block force pushes*, *Require a pull request before merging* with 1
+  required approval; *Bypass list*: *Repository admin* (the owner and
+  Claude push directly as before) and *Deploy keys* (the workflow). The
+  workflow cannot bypass the ruleset with `GITHUB_TOKEN`, so it pushes with
+  a deploy key: `ssh-keygen -t ed25519 -N "" -C publish-patch -f publish-patch`,
+  then *Settings → Deploy keys → Add* `publish-patch.pub` with *Allow write
+  access*, and the private file `publish-patch` as the environment secret
+  `PUBLISH_DEPLOY_KEY` of `release`; delete both files afterwards. Without
+  that secret the workflow pushes with `GITHUB_TOKEN`, which works only while
+  no ruleset protects the branches.
 - A local inbox test (`tesl-reborn-inbox/manifest.json`) needs a signed
   manifest too: `python tools/core_signing.py sign path/to/manifest.json`.
   It is signed as an inbox test (`signedFor`), which no feed can pass on.

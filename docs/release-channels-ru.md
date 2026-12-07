@@ -84,9 +84,24 @@ branches and tags* → `main`; *Environment secrets → Add secret*
 `CORE_SIGNING_KEY` = весь PEM-файл (`-----BEGIN PRIVATE KEY-----` …
 `-----END PRIVATE KEY-----`).
 
-Без ревьюеров патч может выпустить любой, кто может запускать workflow: запись
-в репозиторий или токен с ней (например, вход `gh`, которым пользуется
-Claude). Поэтому коллабораторов — только владелец.
+Ревьюеров нет, чтобы Claude (со входом `gh` владельца) публиковал сам; вместо
+этого workflow останавливается, если его запустил (или перезапустил) не
+владелец репозитория. Остальные коллабораторы меняют ветки каналов только через
+PR, одобренный владельцем (набор правил ниже), так что в ленту без владельца
+ничего не попадёт.
+
+Правила для коллабораторов (один раз): *Settings → Rules → Rulesets → New
+branch ruleset* `channel branches`, *Active*; ветки `main` и
+`android-ui-and-update-loader`; правила *Restrict deletions*, *Block force
+pushes*, *Require a pull request before merging* с 1 обязательным одобрением;
+*Bypass list*: *Repository admin* (владелец и Claude пушат напрямую, как
+раньше) и *Deploy keys* (workflow). `GITHUB_TOKEN` обходить правила не
+может, поэтому workflow пушит deploy-ключом:
+`ssh-keygen -t ed25519 -N "" -C publish-patch -f publish-patch`, затем
+*Settings → Deploy keys → Add* `publish-patch.pub` с *Allow write access*, а
+закрытый файл `publish-patch` — секретом окружения `PUBLISH_DEPLOY_KEY` в
+`release`; оба файла потом удалить. Без этого секрета workflow пушит через
+`GITHUB_TOKEN` — это работает, только пока ветки не защищены правилами.
 
 Ключ видит только job `publish`, и все программы в нём — из `main`: скрипты и
 закреплённый публичный ключ берутся из `main`, тестовая ветка даёт только
