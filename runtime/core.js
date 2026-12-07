@@ -15265,5 +15265,27 @@ ${stack}`);
       log(`login: sign-in subroutine, cancellationAllowed=${args[0].toInt32() & 1}`);
     } });
   });
+  const DEVICE_LOGIN_NO_DEVICE_SESSION = 15;
+  function deviceLoginFallback(code) {
+    return code === 5e3 || code >= 5008 && code <= 5037;
+  }
+  section("device login fallback", () => {
+    const done = nested(img, "SparkleServices.BNETDeviceIdAuth", "<DoAuth>c__AnonStorey1").method("<>m__0", 1);
+    done.implementation = function(result) {
+      try {
+        const field = result.field("resultCode");
+        const code = enumVal(field.value);
+        if (deviceLoginFallback(code)) {
+          const boxed = field.type.class.alloc();
+          boxed.field("value__").value = DEVICE_LOGIN_NO_DEVICE_SESSION;
+          field.value = boxed.unbox();
+          log(`device login: failed (${code}); going on to the password login`);
+        }
+      } catch (error) {
+        log(`device login fallback: ${error}`);
+      }
+      return done.invokeRaw(this.handle, result);
+    };
+  });
   startWatchdog.done();
 });

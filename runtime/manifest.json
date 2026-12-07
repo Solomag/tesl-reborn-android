@@ -6,8 +6,8 @@
   "abi": "arm64-v8a",
   "revision": 325,
   "version": "android-325-signed-updates",
-  "bytes": 661865,
-  "sha256": "236b10eda6a3a763a48b87540c411bec0ff5ee71eb98b61e5fbba189518f071c",
+  "bytes": 662752,
+  "sha256": "54b72a74da4c9b01185642de95c4d06749c652b6313564f2a13e70264d474ccd",
   "resources": [
     {
       "name": "people.json",
@@ -20,5 +20,5 @@
       "bytes": 748977
     }
   ],
-  "sourceSha256": "cca2b950b36340d65aaae940fde03a5782ed9b87af459129077ffad4aff685cd"
+  "sourceSha256": "8b7d93fff60bbafec19bbfc00f04dc8c676bf05be217cb14f81dbbabe7db8147"
 }
