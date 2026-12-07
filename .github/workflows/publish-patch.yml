@@ -34,6 +34,11 @@ jobs:
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
     steps:
+      # Started from another branch, publish would be skipped and the run
+      # would look green: stop here instead.
+      - name: Started from main
+        if: github.ref != 'refs/heads/main'
+        run: echo "::error::Start Publish patch from main (Use workflow from - main)"; exit 1
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TEST_BRANCH }}
@@ -159,6 +164,7 @@ jobs:
           # atomic: stable moves both branches or neither, so a failed run can
           # simply be started again. The token is given to this command only.
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push --atomic origin $refs
       - name: Refresh the jsDelivr mirror
         env:

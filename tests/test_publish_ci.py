@@ -31,6 +31,7 @@ def setUpModule():
     global _pinned
     _pinned = core_signing.pinned_key
     core_signing.pinned_key = lambda: core_signing.public_hex(TEST_KEY)
+    publish_ci.RETRY_DELAY = 0
 
 
 def tearDownModule():

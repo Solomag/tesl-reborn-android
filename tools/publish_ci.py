@@ -23,6 +23,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 import urllib.request
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -35,6 +36,7 @@ RAW = re.compile(r'https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(
 # Phones whose stable feed still names the previous owner read its jsDelivr copy
 # (tools/purge_mirror.py purges both).
 LEGACY_OWNER = 'ssorgatem'
+RETRY_DELAY = 10  # seconds between tries of one feed
 
 
 def fetch_json(url):
@@ -58,15 +60,22 @@ def live(channels, fetch=fetch_json, log=print):
     """{channel: GitHub's manifest} and the hashes of every payload served."""
     served, hashes = {}, set()
     for channel, url, required in feeds(channels):
-        try:
-            meta = fetch(url)
-            sha = meta['sha256']
-            if not re.fullmatch(r'[a-f0-9]{64}', str(sha)):
-                raise ValueError('no sha256')
-        except Exception as error:
+        # Three tries: a passing outage should not cost a payload its keep.
+        for attempt in range(3):
+            try:
+                meta = fetch(url)
+                sha = meta['sha256']
+                if not re.fullmatch(r'[a-f0-9]{64}', str(sha)):
+                    raise ValueError('no sha256')
+                break
+            except Exception as error:
+                failure = error
+                if attempt < 2:
+                    time.sleep(RETRY_DELAY)
+        else:
             if required:
-                raise SystemExit(f'Cannot read the live {channel} feed {url}: {error}') from None
-            log(f'warning: {url}: {error}')
+                raise SystemExit(f'Cannot read the live {channel} feed {url}: {failure}') from None
+            log(f'warning: {url}: {failure}')
             continue
         hashes.add(sha)
         served.setdefault(channel, meta)
@@ -128,7 +137,7 @@ def plan(channel, expected, root=ROOT, fetch=fetch_json, log=print, settings=Non
     this script's own checkout (main in CI), not of root, unless given."""
     settings = settings or settings_of(ROOT)
     # The checkout is data from another branch: never write through a link.
-    for path in [root / 'CHANGELOG.md', root / 'updates', *(root / 'updates').iterdir()]:
+    for path in [root / 'CHANGELOG.md', root / 'updates', *(root / 'updates').rglob('*')]:
         if path.is_symlink():
             raise SystemExit(f'{path} is a symbolic link')
     code, revision, version = source(channel, root, settings)

@@ -51,6 +51,11 @@ Patches are signed and published by the **Publish patch** workflow
 
 The push is plain (no force) and atomic: if a branch moved after `verify`,
 the run fails, nothing is published, and it can simply be started again.
+Only a failure of the last step (*Refresh the jsDelivr mirror*) comes after
+the push: the patch is then published, a new run would stop at "feed
+already serves revision N", and the mirror is refreshed with
+`python tools/purge_mirror.py --channel <channel>` (it refreshes by
+itself within 12 hours anyway).
 Commits pushed by the workflow
 do not start other workflows (Hook Tests, Builder), which is what a commit
 touching only `updates/` and `CHANGELOG.md` wants anyway.
