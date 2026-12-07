@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "Collection search from Reborn 1.4.0: words find names, text, types and keywords; #guard keyword, @wolf type, $hlaalu class or house, /gw initials, -word excludes. The first search takes a moment.",
-    ru: "Поиск по коллекции из Reborn 1.4.0: слова ищут по имени, тексту, типам и ключевым словам; #guard — ключевое слово, @wolf — тип, $hlaalu — класс или дом, /gw — первые буквы, -слово исключает. Первый поиск занимает пару секунд.",
-    de: "Sammlungssuche aus Reborn 1.4.0: Wörter finden Namen, Text, Typen und Schlüsselwörter; #guard Schlüsselwort, @wolf Typ, $hlaalu Klasse oder Haus, /gw Anfangsbuchstaben, -Wort schließt aus. Die erste Suche dauert einen Moment.",
-    es: "Búsqueda de colección de Reborn 1.4.0: las palabras buscan nombre, texto, tipos y palabras clave; #guard palabra clave, @wolf tipo, $hlaalu clase o casa, /gw iniciales, -palabra excluye. La primera búsqueda tarda un momento.",
-    fr: "Recherche de collection de Reborn 1.4.0 : les mots cherchent nom, texte, types et mots-clés ; #guard mot-clé, @wolf type, $hlaalu classe ou maison, /gw initiales, -mot exclut. La première recherche prend un instant.",
-    it: "Ricerca nella collezione di Reborn 1.4.0: le parole cercano nome, testo, tipi e parole chiave; #guard parola chiave, @wolf tipo, $hlaalu classe o casata, /gw iniziali, -parola esclude. La prima ricerca richiede un attimo.",
-    pl: "Wyszukiwanie w kolekcji z Reborn 1.4.0: słowa szukają w nazwie, tekście, typach i słowach kluczowych; #guard słowo kluczowe, @wolf typ, $hlaalu klasa lub ród, /gw inicjały, -słowo wyklucza. Pierwsze wyszukiwanie chwilę trwa.",
-    pt: "Busca na coleção do Reborn 1.4.0: palavras procuram nome, texto, tipos e palavras-chave; #guard palavra-chave, @wolf tipo, $hlaalu classe ou casa, /gw iniciais, -palavra exclui. A primeira busca leva um instante.",
-    tr: "Reborn 1.4.0 koleksiyon araması: kelimeler ad, metin, tür ve anahtar kelimelerde arar; #guard anahtar kelime, @wolf tür, $hlaalu sınıf veya hane, /gw baş harfler, -kelime hariç tutar. İlk arama biraz sürer.",
-    zh: "来自 Reborn 1.4.0 的收藏搜索：按名称、描述、类型和关键词查找；#guard 关键词，@wolf 类型，$hlaalu 职业或家族，/gw 首字母，-词 表示排除。首次搜索需要片刻。"
+    en: "Sign-in no longer stops at error 5008 (ClientHttpErrorUnknown) when the server fails the device login: the game signs in with your saved password instead.",
+    ru: "Вход больше не останавливается на ошибке 5008 (ClientHttpErrorUnknown), когда сервер не принял вход по устройству: игра входит по сохранённому паролю.",
+    de: "Die Anmeldung bleibt nicht mehr bei Fehler 5008 (ClientHttpErrorUnknown) stehen, wenn der Server die Geräteanmeldung ablehnt: Das Spiel meldet sich mit dem gespeicherten Passwort an.",
+    es: "El inicio de sesión ya no se detiene en el error 5008 (ClientHttpErrorUnknown) cuando el servidor falla con el inicio por dispositivo: el juego entra con tu contraseña guardada.",
+    fr: "La connexion ne s'arrête plus sur l'erreur 5008 (ClientHttpErrorUnknown) quand le serveur échoue à la connexion par appareil : le jeu se connecte avec ton mot de passe enregistré.",
+    it: "L'accesso non si ferma più sull'errore 5008 (ClientHttpErrorUnknown) quando il server non riesce l'accesso tramite dispositivo: il gioco entra con la password salvata.",
+    pl: "Logowanie nie zatrzymuje się już na błędzie 5008 (ClientHttpErrorUnknown), gdy serwer nie przyjmie logowania urządzeniem: gra loguje się zapisanym hasłem.",
+    pt: "O login não para mais no erro 5008 (ClientHttpErrorUnknown) quando o servidor falha no login pelo dispositivo: o jogo entra com a sua senha salva.",
+    tr: "Sunucu cihazla girişi başaramadığında giriş artık 5008 (ClientHttpErrorUnknown) hatasında durmuyor: oyun kayıtlı şifrenle giriş yapıyor.",
+    zh: "服务器设备登录失败时，登录不再停在错误 5008（ClientHttpErrorUnknown）：游戏会改用已保存的密码登录。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

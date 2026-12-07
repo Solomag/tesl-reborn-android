@@ -13,8 +13,9 @@
   // BEGIN android-ui: device-login-fallback
   const DEVICE_LOGIN_NO_DEVICE_SESSION = 15;
   function deviceLoginFallback(code: number): boolean {
-    // 5000 ClientError, 5008..5037 ClientHttpError* (5008 is any 5xx).
-    return code === 5000 || (code >= 5008 && code <= 5037);
+    // 2 HTTPError (no answer: connection refused, timeout), 5000 ClientError,
+    // 5008..5037 ClientHttpError* (5008 is any 5xx).
+    return code === 2 || code === 5000 || (code >= 5008 && code <= 5037);
   }
   // END android-ui: device-login-fallback
 

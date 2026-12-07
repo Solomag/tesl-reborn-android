@@ -5716,6 +5716,28 @@ Il2Cpp.perform(() => {
       return "(unreadable)";
     }
   };
+  const DEVICE_LOGIN_NO_DEVICE_SESSION = 15;
+  function deviceLoginFallback(code) {
+    return code === 2 || code === 5e3 || code >= 5008 && code <= 5037;
+  }
+  section("device login fallback", () => {
+    const done = nested(img, "SparkleServices.BNETDeviceIdAuth", "<DoAuth>c__AnonStorey1").method("<>m__0", 1);
+    done.implementation = function(result) {
+      try {
+        const field = result.field("resultCode");
+        const code = enumVal(field.value);
+        if (deviceLoginFallback(code)) {
+          const boxed = field.type.class.alloc();
+          boxed.field("value__").value = DEVICE_LOGIN_NO_DEVICE_SESSION;
+          field.value = boxed.unbox();
+          log(`device login: failed (${code}); going on to the password login`);
+        }
+      } catch (error) {
+        log(`device login fallback: ${error}`);
+      }
+      return done.invokeRaw(this.handle, result);
+    };
+  });
   section("bundles: desktop behaviour", () => {
     const load = byName("AssetBundles.AssetBundleManager", "LoadAssetBundleInternal").virtualAddress;
     const platform = byName("PlatformUtils", "PlatformDownloadsBundles").virtualAddress;
@@ -13167,16 +13189,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "Collection search from Reborn 1.4.0: words find names, text, types and keywords; #guard keyword, @wolf type, $hlaalu class or house, /gw initials, -word excludes. The first search takes a moment.",
-    ru: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u043A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u0438 \u0438\u0437 Reborn 1.4.0: \u0441\u043B\u043E\u0432\u0430 \u0438\u0449\u0443\u0442 \u043F\u043E \u0438\u043C\u0435\u043D\u0438, \u0442\u0435\u043A\u0441\u0442\u0443, \u0442\u0438\u043F\u0430\u043C \u0438 \u043A\u043B\u044E\u0447\u0435\u0432\u044B\u043C \u0441\u043B\u043E\u0432\u0430\u043C; #guard \u2014 \u043A\u043B\u044E\u0447\u0435\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E, @wolf \u2014 \u0442\u0438\u043F, $hlaalu \u2014 \u043A\u043B\u0430\u0441\u0441 \u0438\u043B\u0438 \u0434\u043E\u043C, /gw \u2014 \u043F\u0435\u0440\u0432\u044B\u0435 \u0431\u0443\u043A\u0432\u044B, -\u0441\u043B\u043E\u0432\u043E \u0438\u0441\u043A\u043B\u044E\u0447\u0430\u0435\u0442. \u041F\u0435\u0440\u0432\u044B\u0439 \u043F\u043E\u0438\u0441\u043A \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u043F\u0430\u0440\u0443 \u0441\u0435\u043A\u0443\u043D\u0434.",
-    de: "Sammlungssuche aus Reborn 1.4.0: W\xF6rter finden Namen, Text, Typen und Schl\xFCsselw\xF6rter; #guard Schl\xFCsselwort, @wolf Typ, $hlaalu Klasse oder Haus, /gw Anfangsbuchstaben, -Wort schlie\xDFt aus. Die erste Suche dauert einen Moment.",
-    es: "B\xFAsqueda de colecci\xF3n de Reborn 1.4.0: las palabras buscan nombre, texto, tipos y palabras clave; #guard palabra clave, @wolf tipo, $hlaalu clase o casa, /gw iniciales, -palabra excluye. La primera b\xFAsqueda tarda un momento.",
-    fr: "Recherche de collection de Reborn 1.4.0 : les mots cherchent nom, texte, types et mots-cl\xE9s ; #guard mot-cl\xE9, @wolf type, $hlaalu classe ou maison, /gw initiales, -mot exclut. La premi\xE8re recherche prend un instant.",
-    it: "Ricerca nella collezione di Reborn 1.4.0: le parole cercano nome, testo, tipi e parole chiave; #guard parola chiave, @wolf tipo, $hlaalu classe o casata, /gw iniziali, -parola esclude. La prima ricerca richiede un attimo.",
-    pl: "Wyszukiwanie w kolekcji z Reborn 1.4.0: s\u0142owa szukaj\u0105 w nazwie, tek\u015Bcie, typach i s\u0142owach kluczowych; #guard s\u0142owo kluczowe, @wolf typ, $hlaalu klasa lub r\xF3d, /gw inicja\u0142y, -s\u0142owo wyklucza. Pierwsze wyszukiwanie chwil\u0119 trwa.",
-    pt: "Busca na cole\xE7\xE3o do Reborn 1.4.0: palavras procuram nome, texto, tipos e palavras-chave; #guard palavra-chave, @wolf tipo, $hlaalu classe ou casa, /gw iniciais, -palavra exclui. A primeira busca leva um instante.",
-    tr: "Reborn 1.4.0 koleksiyon aramas\u0131: kelimeler ad, metin, t\xFCr ve anahtar kelimelerde arar; #guard anahtar kelime, @wolf t\xFCr, $hlaalu s\u0131n\u0131f veya hane, /gw ba\u015F harfler, -kelime hari\xE7 tutar. \u0130lk arama biraz s\xFCrer.",
-    zh: "\u6765\u81EA Reborn 1.4.0 \u7684\u6536\u85CF\u641C\u7D22\uFF1A\u6309\u540D\u79F0\u3001\u63CF\u8FF0\u3001\u7C7B\u578B\u548C\u5173\u952E\u8BCD\u67E5\u627E\uFF1B#guard \u5173\u952E\u8BCD\uFF0C@wolf \u7C7B\u578B\uFF0C$hlaalu \u804C\u4E1A\u6216\u5BB6\u65CF\uFF0C/gw \u9996\u5B57\u6BCD\uFF0C-\u8BCD \u8868\u793A\u6392\u9664\u3002\u9996\u6B21\u641C\u7D22\u9700\u8981\u7247\u523B\u3002"
+    en: "Sign-in no longer stops at error 5008 (ClientHttpErrorUnknown) when the server fails the device login: the game signs in with your saved password instead.",
+    ru: "\u0412\u0445\u043E\u0434 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u043E\u0441\u0442\u0430\u043D\u0430\u0432\u043B\u0438\u0432\u0430\u0435\u0442\u0441\u044F \u043D\u0430 \u043E\u0448\u0438\u0431\u043A\u0435 5008 (ClientHttpErrorUnknown), \u043A\u043E\u0433\u0434\u0430 \u0441\u0435\u0440\u0432\u0435\u0440 \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u0432\u0445\u043E\u0434 \u043F\u043E \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0443: \u0438\u0433\u0440\u0430 \u0432\u0445\u043E\u0434\u0438\u0442 \u043F\u043E \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u043E\u043C\u0443 \u043F\u0430\u0440\u043E\u043B\u044E.",
+    de: "Die Anmeldung bleibt nicht mehr bei Fehler 5008 (ClientHttpErrorUnknown) stehen, wenn der Server die Ger\xE4teanmeldung ablehnt: Das Spiel meldet sich mit dem gespeicherten Passwort an.",
+    es: "El inicio de sesi\xF3n ya no se detiene en el error 5008 (ClientHttpErrorUnknown) cuando el servidor falla con el inicio por dispositivo: el juego entra con tu contrase\xF1a guardada.",
+    fr: "La connexion ne s'arr\xEAte plus sur l'erreur 5008 (ClientHttpErrorUnknown) quand le serveur \xE9choue \xE0 la connexion par appareil : le jeu se connecte avec ton mot de passe enregistr\xE9.",
+    it: "L'accesso non si ferma pi\xF9 sull'errore 5008 (ClientHttpErrorUnknown) quando il server non riesce l'accesso tramite dispositivo: il gioco entra con la password salvata.",
+    pl: "Logowanie nie zatrzymuje si\u0119 ju\u017C na b\u0142\u0119dzie 5008 (ClientHttpErrorUnknown), gdy serwer nie przyjmie logowania urz\u0105dzeniem: gra loguje si\u0119 zapisanym has\u0142em.",
+    pt: "O login n\xE3o para mais no erro 5008 (ClientHttpErrorUnknown) quando o servidor falha no login pelo dispositivo: o jogo entra com a sua senha salva.",
+    tr: "Sunucu cihazla giri\u015Fi ba\u015Faramad\u0131\u011F\u0131nda giri\u015F art\u0131k 5008 (ClientHttpErrorUnknown) hatas\u0131nda durmuyor: oyun kay\u0131tl\u0131 \u015Fifrenle giri\u015F yap\u0131yor.",
+    zh: "\u670D\u52A1\u5668\u8BBE\u5907\u767B\u5F55\u5931\u8D25\u65F6\uFF0C\u767B\u5F55\u4E0D\u518D\u505C\u5728\u9519\u8BEF 5008\uFF08ClientHttpErrorUnknown\uFF09\uFF1A\u6E38\u620F\u4F1A\u6539\u7528\u5DF2\u4FDD\u5B58\u7684\u5BC6\u7801\u767B\u5F55\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
@@ -15264,28 +15286,6 @@ ${stack}`);
     hookAttach(entry.virtualAddress, { onEnter(args) {
       log(`login: sign-in subroutine, cancellationAllowed=${args[0].toInt32() & 1}`);
     } });
-  });
-  const DEVICE_LOGIN_NO_DEVICE_SESSION = 15;
-  function deviceLoginFallback(code) {
-    return code === 5e3 || code >= 5008 && code <= 5037;
-  }
-  section("device login fallback", () => {
-    const done = nested(img, "SparkleServices.BNETDeviceIdAuth", "<DoAuth>c__AnonStorey1").method("<>m__0", 1);
-    done.implementation = function(result) {
-      try {
-        const field = result.field("resultCode");
-        const code = enumVal(field.value);
-        if (deviceLoginFallback(code)) {
-          const boxed = field.type.class.alloc();
-          boxed.field("value__").value = DEVICE_LOGIN_NO_DEVICE_SESSION;
-          field.value = boxed.unbox();
-          log(`device login: failed (${code}); going on to the password login`);
-        }
-      } catch (error) {
-        log(`device login fallback: ${error}`);
-      }
-      return done.invokeRaw(this.handle, result);
-    };
   });
   startWatchdog.done();
 });

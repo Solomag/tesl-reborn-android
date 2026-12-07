@@ -11,6 +11,14 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.326
+
+- Sign-in no longer stops at **error 5008** (ClientHttpErrorUnknown, only
+  Retry) on the second start: when the Reborn server fails the sign-in by
+  device (an error answer or no answer), the game signs in with the saved
+  password instead, once, without asking the server again. Seen on a Galaxy
+  S24+ after the server update.
+
 ## v4.325 — new APK — Stable
 
 - **New APK:** the game accepts only patches signed by the project, and
