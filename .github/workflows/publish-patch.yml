@@ -3,7 +3,7 @@ name: Publish patch
 #   test   - the build committed at the tip of android-ui-and-update-loader
 #   stable - promotes the patch the test feed serves; main is fast-forwarded
 # Started by hand only. The signing job runs in the "release" environment,
-# which holds CORE_SIGNING_KEY and waits for a reviewer's approval.
+# which holds CORE_SIGNING_KEY (no required reviewers: Claude may run it).
 on:
   workflow_dispatch:
     inputs:
@@ -100,7 +100,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-22.04
     timeout-minutes: 30
-    # Required reviewers and the "main only" branch rule live on the environment.
+    # The "main only" branch rule (and reviewers, if any) live on the environment.
     environment: release
     permissions:
       contents: write

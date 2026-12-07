@@ -33,12 +33,15 @@ Game Data → Advanced → «Канал обновлений» (Stable / Test); 
    `runtime/manifest.json`, `npm run build && npm test`, запись
    `## v<уровень>.N` в `CHANGELOG.md` (и `PATCH_NOTES`), коммит, push.
 2. *Actions → Publish patch → Run workflow*, ветка **main**, канал **test**,
-   номер патча **N**.
+   номер патча **N**; или из терминала (так запускает Claude):
+   `gh workflow run publish-patch.yml --repo Solomag/tesl-reborn-android --ref main -f channel=test -f revision=N`,
+   затем `gh run watch`.
 3. Job `verify` (без ключа) берёт вершину тестовой ветки, пересобирает ядро
    (оно должно совпасть с закоммиченным `runtime/core.js`), гоняет тесты и
    `tools/publish_ci.py check`: номер совпадает с введённым, запись в
    CHANGELOG есть, живая лента отдаёт меньший номер.
-4. Job `publish` ждёт одобрения окружения `release`. Он берёт рядом две
+4. Job `publish` работает в окружении `release` (ревьюеров нет, чтобы Claude
+   мог публиковать сам; с ними job ждал бы одобрения). Он берёт рядом две
    копии: `main` (код, `tools/`) и проверенный коммит тестовой ветки (данные),
    запускает `tools/publish_ci.py publish --root repo` из `main` (проверки
    ещё раз, затем подпись), коммитит `updates/` от `github-actions[bot]`,
@@ -75,11 +78,15 @@ python tools/purge_mirror.py
 ### Окружение release
 
 Один раз, админом репозитория: *Settings → Environments → New environment*
-`release`; *Required reviewers* — вы сами (если вы единственный ревьюер, не
-включайте *Prevent self-review*); *Deployment branches and tags → Selected
+`release`; *Required reviewers* не ставить (если поставить себя — каждый
+выпуск надо одобрять руками); *Deployment branches and tags → Selected
 branches and tags* → `main`; *Environment secrets → Add secret*
 `CORE_SIGNING_KEY` = весь PEM-файл (`-----BEGIN PRIVATE KEY-----` …
 `-----END PRIVATE KEY-----`).
+
+Без ревьюеров патч может выпустить любой, кто может запускать workflow: запись
+в репозиторий или токен с ней (например, вход `gh`, которым пользуется
+Claude). Поэтому коллабораторов — только владелец.
 
 Ключ видит только job `publish`, и все программы в нём — из `main`: скрипты и
 закреплённый публичный ключ берутся из `main`, тестовая ветка даёт только

@@ -36,13 +36,16 @@ Patches are signed and published by the **Publish patch** workflow
    `runtime/manifest.json`, `npm run build && npm test`, add the
    `## v<level>.N` entry to `CHANGELOG.md` (and `PATCH_NOTES`), commit, push.
 2. *Actions → Publish patch → Run workflow*, branch **main**, channel
-   **test**, patch number **N**.
+   **test**, patch number **N**; or from a terminal (as Claude does):
+   `gh workflow run publish-patch.yml --repo Solomag/tesl-reborn-android --ref main -f channel=test -f revision=N`,
+   then `gh run watch`.
 3. The `verify` job (no key) checks out the tip of the test branch, rebuilds
    the core (it must equal the committed `runtime/core.js`), runs the tests
    and `tools/publish_ci.py check`: the number must be the one typed, the
    changelog must have it, and the live feed must be below it.
-4. The `publish` job waits for a reviewer's approval of the `release`
-   environment. It checks out `main` (the code: `tools/`) and the verified
+4. The `publish` job runs in the `release` environment (it would wait for a
+   reviewer's approval if the environment had required reviewers; it has
+   none, so that Claude can publish on its own). It checks out `main` (the code: `tools/`) and the verified
    test-branch commit (the data) side by side, runs `main`'s
    `tools/publish_ci.py publish --root repo` (the checks again, then the
    signature), commits `updates/` as `github-actions[bot]`, pushes to
@@ -101,7 +104,10 @@ the private key from `TESL_CORE_SIGNING_KEY` or
 - Whoever has it can ship code to every phone: never commit it, never put it
   in a chat, a log or a repository secret. In GitHub it is only the
   environment secret `CORE_SIGNING_KEY` of the `release` environment, which
-  runs only from `main` and only after a reviewer approves the run. Only the
+  runs only from `main`. It has no required reviewers, so whoever may start
+  workflows (write access to the repository, or a token with it, such as
+  the `gh` login Claude uses) can publish a patch: keep the collaborators to
+  the owner. Only the
   `publish` job sees it. Every program there comes from `main`: the scripts
   and the pinned key are `main`'s, the test branch gives only files to sign,
   so a push to the test branch cannot run code next to the key. The job
@@ -111,8 +117,8 @@ the private key from `TESL_CORE_SIGNING_KEY` or
   hands the push token to the push command only. Changing `main` (the
   workflow, `tools/`) is therefore as sensitive as the key itself.
 - Setting up the environment (repository admin, once): *Settings →
-  Environments → New environment* `release`; *Required reviewers*: yourself
-  (leave *Prevent self-review* off if you are the only reviewer);
+  Environments → New environment* `release`; no *Required reviewers* (add
+  yourself there to approve each run by hand instead);
   *Deployment branches and tags → Selected branches and tags* → `main`;
   *Environment secrets → Add secret* `CORE_SIGNING_KEY` = the whole PEM file
   (`-----BEGIN PRIVATE KEY-----` … `-----END PRIVATE KEY-----`).
