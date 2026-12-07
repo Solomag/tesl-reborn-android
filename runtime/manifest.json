@@ -6,8 +6,8 @@
   "abi": "arm64-v8a",
   "revision": 322,
   "version": "android-322-reborn-1.4.0",
-  "bytes": 640618,
-  "sha256": "aa436a34d405bd4234cb6dc4de97d1785518ef0231d6380af4d863034745830a",
+  "bytes": 657239,
+  "sha256": "0d8a05fde71cf574abab89549b304cf9723677a9a72e95c414df5522d7a04f05",
   "resources": [
     {
       "name": "people.json",
@@ -20,5 +20,5 @@
       "bytes": 748977
     }
   ],
-  "sourceSha256": "19707ccfd87a57165475ae826235b065f64d7fa4b76f61504b645163c0a50ab5"
+  "sourceSha256": "e4674f8892ede66811ab51949ae5ab753f65b7915ff8c025c5f414bad7ddaa79"
 }

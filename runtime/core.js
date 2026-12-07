@@ -14814,5 +14814,348 @@ ${stack}`);
       }
     });
   });
+  const COLLECTION_QUERY_PREFIXES = [
+    ["#", "keyword"],
+    ["k:", "keyword"],
+    ["@", "subtype"],
+    ["t:", "subtype"],
+    ["!", "mechanic"],
+    ["m:", "mechanic"],
+    ["/", "abbreviation"],
+    ["a:", "abbreviation"],
+    ["$", "class"],
+    ["c:", "class"]
+  ];
+  const COLLECTION_CLASSES = [
+    ["archer", [9, 12]],
+    ["assassin", [10, 12]],
+    ["battlemage", [9, 10]],
+    ["crusader", [9, 11]],
+    ["mage", [10, 11]],
+    ["monk", [11, 12]],
+    ["scout", [12, 13]],
+    ["sorcerer", [10, 13]],
+    ["spellsword", [11, 13]],
+    ["warrior", [9, 13]],
+    ["redoran", [9, 11, 13]],
+    ["telvanni", [10, 12, 13]],
+    ["hlaalu", [9, 11, 12]],
+    ["tribunal", [10, 11, 13]],
+    ["dagoth", [9, 10, 12]],
+    ["ebonheart", [9, 12, 13]],
+    ["daggerfall", [9, 10, 13]],
+    ["dominion", [10, 11, 12]],
+    ["guildsworn", [9, 10, 11]],
+    ["empire", [11, 12, 13]]
+  ];
+  function parseCollectionQuery(value) {
+    const terms = [];
+    for (const word of String(value || "").toLowerCase().split(" ")) {
+      const excluded = word.startsWith("-"), text = excluded ? word.slice(1) : word;
+      if (!text) continue;
+      let type = "term", start = 0;
+      for (const [prefix, kind] of COLLECTION_QUERY_PREFIXES)
+        if (text.startsWith(prefix)) {
+          type = kind;
+          start = prefix.length;
+          break;
+        }
+      terms.push({ excluded, keyword: text.slice(start), type });
+    }
+    return terms;
+  }
+  const someIn = (set, test) => {
+    for (const value of set) if (test(value)) return true;
+    return false;
+  };
+  function collectionCardMatches(terms, card, words) {
+    let meta = null;
+    const m = () => meta || (meta = card.meta());
+    const keyword = (q) => m().keywords.has(q) || someIn(m().keywords, (k) => k.indexOf(q) === 0);
+    const tokens = (q) => someIn(m().tokens, (t) => t.includes(q));
+    const subtype = (q) => m().subTypes.has(q) || someIn(m().subTypes, (s) => s.includes(q)) || card.subtypes.includes(84) && tokens(q);
+    const abbreviation = (q) => m().abbreviation === q;
+    function className(q) {
+      const entry = COLLECTION_CLASSES.find(([name]) => name.startsWith(q));
+      if (!entry) return false;
+      const wanted = entry[1];
+      return wanted.every((s) => card.subtypes.includes(s)) && card.subtypes.filter((s) => s >= 9 && s <= 14).length === wanted.length;
+    }
+    function term(q) {
+      if (card.premium && words.premium.includes(q)) return true;
+      if (card.unique && words.unique.includes(q)) return true;
+      if (words.isNew.includes(q) && card.isNew()) return true;
+      if (words.double.includes(q) && card.double()) return true;
+      if (abbreviation(q) || keyword(q)) return true;
+      if (q.length < 3) return false;
+      const x = m();
+      return x.name.includes(q) || x.description.includes(q) || x.icons.has(q) || subtype(q) || tokens(q);
+    }
+    const test = {
+      keyword,
+      subtype,
+      abbreviation,
+      term,
+      class: className,
+      mechanic: (q) => m().mechanics.has(q) || someIn(m().mechanics, (s) => s.includes(q))
+    };
+    for (const t of terms) if (test[t.type](t.keyword) === t.excluded) return false;
+    return true;
+  }
+  const COLLECTION_ICON_KEYS = {
+    iconStrength: "Glossary.Strength.Name",
+    iconIntelligence: "Glossary.Intelligence.Name",
+    iconWillpower: "Glossary.Willpower.Name",
+    iconAgility: "Glossary.Agility.Name",
+    iconEndurance: "Glossary.Endurance.Name",
+    iconNeutral: "Glossary.Neutral.Name"
+  };
+  function collectionDescriptionIcons(fixedUp) {
+    const keys = [];
+    for (const match of String(fixedUp || "").matchAll(/(?<=sprite name+)=(?:["']?([^"'>=]*)["']?)/g))
+      if (COLLECTION_ICON_KEYS[match[1]]) keys.push(COLLECTION_ICON_KEYS[match[1]]);
+    return keys;
+  }
+  const collectionInitials = (name) => name.split(" ").filter((w) => w.length > 1).map((w) => w[0]).join("").toLowerCase();
+  const collectionPlain = (text) => String(text || "").replace(/<[^>]*>/gi, "").toLowerCase();
+  section("collection search (Reborn 1.4.0)", () => {
+    const searchText = cls(img, "CollectionFilterSearchText");
+    const visible = searchText.method("IsCardVisibleInFilter", 3), changed = searchText.method("OnInputTextChanged", 1);
+    const localization = cls(img, "LocalizationManager"), currentLanguage = localization.method("get_CurrentLanguage", 0);
+    localization.method("GetText", 1);
+    localization.method("TryGetText", 2);
+    const fixUp = cls(img, "DynamicTextUtilities").methods.find((x) => x.name === "GetFixedUpCardDescription" && x.parameterCount === 1 && x.parameters[0].type.name === "System.String");
+    const keywordKey = cls(img, "CardHangersController").method("GetKeywordTitleLocKey", 1);
+    const ownedAndNew = cls(img, "UIDeckUtils").method("IsCardTypeOwnedAndNew", 2);
+    const gameManager = cls(img, "SPTESL.GameManager"), lookUp = gameManager.method("LookUpCardDefinition", 1);
+    const boolAttribute = cls(img, "SPTESL.BoolAttribute"), intAttribute = cls(img, "SPTESL.IntAttribute");
+    const enumNames = (name) => {
+      const names = /* @__PURE__ */ new Map();
+      for (const f of cls(img, name).fields) if (f.isStatic && f.isLiteral) names.set(enumVal(f.value), f.name);
+      return names;
+    };
+    const subtypeNames = enumNames("SPTESL.CardSubtype"), mechanicNames = enumNames("SPTESL.UIGameMechanicTypes");
+    log(`collection search: ${subtypeNames.size} subtypes, ${mechanicNames.size} mechanics`);
+    let lm = null, lmGetText = null, lmTryGetText = null, gm = null;
+    const text = (key) => String(lmGetText.invoke(Il2Cpp.string(key))?.content || "");
+    function tryText(key) {
+      const out = Il2Cpp.reference(Il2Cpp.string(""));
+      if (!lmTryGetText.invoke(Il2Cpp.string(key), out)) return null;
+      return String(out.value?.content || "");
+    }
+    const str = (o, name) => String(o.field(name).value?.content || "");
+    const rawKey = (o, name) => {
+      const v = o.field(name).value;
+      return isNull(v) ? "" : str(v, "RawKey");
+    };
+    function listItems(list) {
+      if (isNull(list)) return [];
+      const size = Number(list.field("_size").value), items = list.field("_items").value, out = [];
+      for (let i = 0; i < size; i++) out.push(items.get(i));
+      return out;
+    }
+    const subtypesOf = (o) => listItems(o.field("Subtypes").value).map(enumVal);
+    const squash = (s) => s.replace(/ /g, "").toLowerCase();
+    function metadata(card, id, cardSubtypes) {
+      const nameKey = rawKey(card, "NameKey"), name = (nameKey ? text(nameKey) : str(card, "Name")).toLowerCase();
+      const descriptionKey = rawKey(card, "DescriptionKey");
+      const fixedUp = String(fixUp.invoke(Il2Cpp.string(descriptionKey ? text(descriptionKey) : str(card, "Description")))?.content || "");
+      const icons = new Set(collectionDescriptionIcons(fixedUp).map((key) => text(key).toLowerCase()));
+      const keywords = /* @__PURE__ */ new Set();
+      for (const attribute of listItems(card.field("EntityAttributes").value)) {
+        if (isNull(attribute)) continue;
+        const klass = attribute.class, is = (k) => klass.handle.equals(k.handle) || klass.isSubclassOf(k, false);
+        const on = is(boolAttribute) ? !!attribute.field("Value").value : is(intAttribute) ? Number(attribute.field("Value").value) > 0 : false;
+        if (!on) continue;
+        const key = String(keywordKey.invoke(attribute.field("Name").value)?.content || "");
+        if (key) keywords.add(squash(text(key)));
+      }
+      const subTypes = /* @__PURE__ */ new Set();
+      let definition = null;
+      try {
+        definition = gm.method(lookUp.name, 1).overload("System.Int32").invoke(id);
+      } catch (_) {
+      }
+      for (const s of [...isNull(definition) ? [] : subtypesOf(definition), ...cardSubtypes]) {
+        if (s >= 7 && s <= 14) continue;
+        let n = (subtypeNames.get(s) || String(s)).replace(/_/g, "");
+        n = n[0].toUpperCase() + n.slice(1);
+        const found = tryText("enum.hydra.enums.Subtypes." + n) ?? (s === 3 ? tryText("enum.hydra.enums.CardTypes.Spell") : s === 5 ? tryText("enum.hydra.enums.CardTypes.Enchantment") : null);
+        if (found != null) subTypes.add(squash(found));
+      }
+      const kind = str(card, "Definition");
+      if (kind) {
+        const found = tryText("gameterm." + kind) ?? tryText("enum.hydra.enums.CardTypes." + kind);
+        if (found != null) subTypes.add(squash(found));
+      }
+      const mechanics = /* @__PURE__ */ new Set();
+      for (const entry of listItems(card.field("MechanicsEntries").value)) {
+        if (isNull(entry)) continue;
+        const found = tryText("gameterm." + (mechanicNames.get(enumVal(entry.field("MechanicType").value)) || ""));
+        if (found != null) mechanics.add(squash(found));
+      }
+      const tokens = /* @__PURE__ */ new Set();
+      const tokenKey = nameKey === "2020.Cards.SmugglerUnderboss.Name" ? "2020.Cards.SmugglerUnderboss.Tokens" : rawKey(card, "AdditionalSearchTokensKey");
+      const tokenText = tokenKey ? tryText(tokenKey) : null;
+      if (tokenText) for (const t of tokenText.split(",")) tokens.add(t.toLowerCase());
+      return { name, abbreviation: collectionInitials(name), description: collectionPlain(fixedUp), icons, keywords, subTypes, mechanics, tokens };
+    }
+    const cache = /* @__PURE__ */ new Map();
+    let cacheLanguage = -1, words = null, terms = [], built = 0, buildMs = 0;
+    function refreshWords() {
+      lm = localization.method("get_Instance", 0).invoke();
+      lmGetText = lm.method("GetText", 1);
+      lmTryGetText = lm.method("TryGetText", 2);
+      gm = gameManager.method("get_Instance", 0).invoke();
+      const language = enumVal(lm.method(currentLanguage.name, 0).invoke());
+      if (language !== cacheLanguage) {
+        cache.clear();
+        cacheLanguage = language;
+        words = null;
+      }
+      if (!words) words = {
+        premium: text("restrictedSearchTermPremium").toLowerCase(),
+        unique: text("gameterm.Unique").toLowerCase(),
+        isNew: text("restrictedSearchTermNew").toLowerCase(),
+        double: text("Glossary.Double.Name").toLowerCase()
+      };
+    }
+    function cardEntry(card) {
+      const id = Number(card.field("ResourceId").value.field("Id").value);
+      let entry = cache.get(id);
+      if (!entry) {
+        const subtypes = subtypesOf(card);
+        entry = { subtypes, unique: !!card.field("Unique").value, meta: null };
+        entry.meta = () => {
+          if (entry.data) return entry.data;
+          const t0 = Date.now();
+          try {
+            entry.data = metadata(card, id, subtypes);
+          } catch (error) {
+            log(`collection search: card ${id}: ${error}`);
+            entry.data = {
+              name: "",
+              abbreviation: "",
+              description: "",
+              icons: /* @__PURE__ */ new Set(),
+              keywords: /* @__PURE__ */ new Set(),
+              subTypes: /* @__PURE__ */ new Set(),
+              mechanics: /* @__PURE__ */ new Set(),
+              tokens: /* @__PURE__ */ new Set()
+            };
+          }
+          built++;
+          buildMs += Date.now() - t0;
+          return entry.data;
+        };
+        cache.set(id, entry);
+      }
+      return entry;
+    }
+    let failures = 0;
+    changed.implementation = function(value) {
+      try {
+        terms = parseCollectionQuery(value?.content || "");
+        refreshWords();
+      } catch (error) {
+        terms = [];
+        log(`collection search: query: ${error}`);
+      }
+      const t0 = Date.now(), before = built, beforeMs = buildMs;
+      const result = changed.invokeRaw(this.handle, value);
+      if (terms.length) log(`collection search: ${terms.length} term(s) filtered in ${Date.now() - t0} ms (${built - before} cards read in ${buildMs - beforeMs} ms)`);
+      return result;
+    };
+    visible.implementation = function(cardType, card, isPremium) {
+      if (!terms.length || failures > 20) return visible.invokeRaw(this.handle, cardType, card, isPremium);
+      try {
+        const entry = cardEntry(card);
+        return collectionCardMatches(terms, {
+          subtypes: entry.subtypes,
+          unique: entry.unique,
+          premium: !!isPremium,
+          meta: entry.meta,
+          isNew: () => !!ownedAndNew.invoke(cardType, isPremium),
+          double: () => entry.subtypes.includes(6) && listItems(card.field("DoubleCardReferences").value).length > 0
+        }, words);
+      } catch (error) {
+        if (++failures <= 3) log(`collection search: card filter: ${error}`);
+        return visible.invokeRaw(this.handle, cardType, card, isPremium);
+      }
+    };
+  });
+  section("login button row (Reborn 1.4.0)", () => {
+    const loginWin = cls(img, "LoginWin"), awake = loginWin.method("Awake", 0), forgot = loginWin.method("HandleOnPwdForgotPressed", 0);
+    const xy = (v, name) => Number(v.field(name).value);
+    function arrange(win) {
+      const loginBtn = win.field("_loginBtn").value, unameBtn = win.field("_unameForgotBtn").value, pwdBtn = win.field("_pwdForgotBtn").value;
+      if (!unityAlive(loginBtn) || !unityAlive(unameBtn) || !unityAlive(pwdBtn)) {
+        log("login buttons: a button is missing");
+        return;
+      }
+      call(call(unameBtn, "get_gameObject"), "SetActive", false);
+      const login = call(loginBtn, "get_transform"), pwd = call(pwdBtn, "get_transform"), parent = call(login, "get_parent");
+      const loginRect = call(login, "get_rect"), pwdRect = call(pwd, "get_rect"), parentRect = call(parent, "get_rect");
+      const size = [xy(loginRect, "m_Width"), xy(loginRect, "m_Height")], size2 = [xy(pwdRect, "m_Width"), xy(pwdRect, "m_Height")];
+      const top = xy(call(login, "get_localPosition"), "y") + (0.5 - xy(call(login, "get_pivot"), "y")) * size[1];
+      const y = top - (xy(parentRect, "m_YMin") + xy(parentRect, "m_Height") / 2);
+      const rowObject = uiNew("LoginButtonRow", parent), row = uiRect(rowObject);
+      call(row, "set_anchorMin", vec2(0, 0.5));
+      call(row, "set_anchorMax", vec2(1, 0.5));
+      call(row, "set_sizeDelta", vec2(0, size[1]));
+      call(row, "set_anchoredPosition", vec2(0, y));
+      for (const [node, s, first] of [[login, size, true], [pwd, size2, false]]) {
+        node.method("SetParent").overload("UnityEngine.Transform", "System.Boolean").invoke(row, false);
+        call(node, "set_anchorMin", vec2(0.5, 0.5));
+        call(node, "set_anchorMax", vec2(0.5, 0.5));
+        call(node, "set_sizeDelta", vec2(s[0], s[1]));
+        call(node, first ? "SetAsFirstSibling" : "SetAsLastSibling");
+      }
+      const layout = uiAdd(rowObject, "UnityEngine.UI.HorizontalLayoutGroup");
+      call(layout, "set_childAlignment", uiEnum("UnityEngine.TextAnchor", "MiddleCenter"));
+      call(layout, "set_spacing", 24);
+      call(layout, "set_childControlWidth", false);
+      call(layout, "set_childControlHeight", true);
+      call(layout, "set_childForceExpandWidth", false);
+      call(layout, "set_childForceExpandHeight", true);
+      log(`login buttons: one row (${Math.round(size[0])}+${Math.round(size2[0])} wide)`);
+    }
+    awake.implementation = function() {
+      const result = awake.invokeRaw(this.handle);
+      try {
+        arrange(this);
+      } catch (error) {
+        log(`login buttons: ${error}`);
+      }
+      return result;
+    };
+    forgot.implementation = function() {
+      try {
+        ucls("UnityEngine.Application").method("OpenURL", 1).invoke(Il2Cpp.string("https://tesl-reborn.com/#forgot-password"));
+        log("login buttons: forgot password opens the Reborn site");
+        return;
+      } catch (error) {
+        log(`login buttons: forgot password: ${error}`);
+      }
+      return forgot.invokeRaw(this.handle);
+    };
+    const localization = cls(img, "LocalizationManager"), loadLogin = localization.method("LoadLoginTextData", 1);
+    loadLogin.implementation = function(language) {
+      const result = loadLogin.invokeRaw(this.handle, language);
+      try {
+        const code = String(call(this, "get_CurrentLanguageCode")?.content || "");
+        const table = this.field("_loginLocalizedData").value;
+        if (/^en/i.test(code) && !isNull(table))
+          call(table, "set_Item", Il2Cpp.string("login.forgot.password.button"), Il2Cpp.string("Forgot password?"));
+      } catch (error) {
+        log(`login buttons: label: ${error}`);
+      }
+      return result;
+    };
+    const entry = cls(img, "SparkleServices.Subroutine_BNETUsernameAndPasswordAuth").method("EntryPoint", 3);
+    hookAttach(entry.virtualAddress, { onEnter(args) {
+      log(`login: sign-in subroutine, cancellationAllowed=${args[0].toInt32() & 1}`);
+    } });
+  });
   startWatchdog.done();
 });
