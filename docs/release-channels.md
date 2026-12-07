@@ -59,9 +59,9 @@ the push: the patch is then published, a new run would stop at "feed
 already serves revision N", and the mirror is refreshed with
 `python tools/purge_mirror.py --channel <channel>` (it refreshes by
 itself within 12 hours anyway).
-Commits pushed by the workflow
-do not start other workflows (Hook Tests, Builder), which is what a commit
-touching only `updates/` and `CHANGELOG.md` wants anyway.
+A commit touching only `updates/` and `CHANGELOG.md` does not rebuild the
+Builder; pushed with the deploy key it starts Hook Tests, pushed with
+`GITHUB_TOKEN` it starts no other workflow.
 
 **Which old payloads stay.** `publish_hook.py` alone keeps the payload its
 *local* manifest named, which is not always what phones got (a manifest
@@ -116,7 +116,7 @@ the private key from `TESL_CORE_SIGNING_KEY` or
   installs nothing but `tools/signing-requirements.txt` (cryptography and its
   dependencies, pinned by hash; no npm, no caches), uses actions pinned by
   commit, writes the key to an owner-only temporary file that it removes, and
-  hands the push token to the push command only. Changing `main` (the
+  hands the push credential (deploy key or token) to the push command only. Changing `main` (the
   workflow, `tools/`) is therefore as sensitive as the key itself.
 - Setting up the environment (repository admin, once): *Settings →
   Environments → New environment* `release`; no *Required reviewers* (add
@@ -131,15 +131,23 @@ the private key from `TESL_CORE_SIGNING_KEY` or
   New branch ruleset* `channel branches`, enforcement *Active*; targets
   `main` and `android-ui-and-update-loader`; rules *Restrict deletions*,
   *Block force pushes*, *Require a pull request before merging* with 1
-  required approval; *Bypass list*: *Repository admin* (the owner and
-  Claude push directly as before) and *Deploy keys* (the workflow). The
+  required approval, *Dismiss stale pull request approvals when new commits
+  are pushed* and *Require approval of the most recent reviewable push* (so
+  a commit added after your approval needs it again); *Bypass list*, each
+  *Always*: *Repository admin* (the owner and Claude push directly as
+  before) and *Deploy keys* (the workflow). If the list offers no deploy
+  keys, create the ruleset with the API (`bypass_actors`:
+  `{"actor_type": "DeployKey", "bypass_mode": "always"}`). Check it once
+  with a test-channel run. The
   workflow cannot bypass the ruleset with `GITHUB_TOKEN`, so it pushes with
   a deploy key: `ssh-keygen -t ed25519 -N "" -C publish-patch -f publish-patch`,
   then *Settings → Deploy keys → Add* `publish-patch.pub` with *Allow write
   access*, and the private file `publish-patch` as the environment secret
   `PUBLISH_DEPLOY_KEY` of `release`; delete both files afterwards. Without
   that secret the workflow pushes with `GITHUB_TOKEN`, which works only while
-  no ruleset protects the branches.
+  no ruleset protects the branches. A deploy-key push, unlike a token push,
+  starts Hook Tests on the published commit (the Builder is not rebuilt:
+  its paths exclude `updates/`).
 - A local inbox test (`tesl-reborn-inbox/manifest.json`) needs a signed
   manifest too: `python tools/core_signing.py sign path/to/manifest.json`.
   It is signed as an inbox test (`signedFor`), which no feed can pass on.

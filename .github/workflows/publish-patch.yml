@@ -56,7 +56,8 @@ jobs:
         if: inputs.channel == 'stable'
         run: |
           git merge-base --is-ancestor origin/main HEAD || { echo "::error::main has commits the test branch lacks"; exit 1; }
-          # GITHUB_TOKEN may not move a branch across workflow-file changes.
+          # GITHUB_TOKEN may not move a branch across workflow-file changes
+          # (a deploy key might, but a workflow change reaches main by hand).
           if [ -n "$(git diff --name-only origin/main HEAD -- .github/workflows)" ]; then
             echo "::error::Workflow files changed since main; promote this once by hand"; exit 1
           fi
@@ -115,6 +116,10 @@ jobs:
       # started from (main, enforced by the environment); the test branch
       # only supplies data (runtime/core.js, updates/, CHANGELOG.md).
       # Actions are pinned by commit (v4 and v5 as of 7.12.2026).
+      # "Re-run failed jobs" skips verify, so the owner check is repeated.
+      - name: Started by the owner
+        if: github.actor != github.repository_owner || github.triggering_actor != github.repository_owner
+        run: echo "::error::Only the repository owner may publish patches"; exit 1
       - name: Tools (main)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -177,15 +182,16 @@ jobs:
             ssh_dir="$RUNNER_TEMP/publish-ssh"
             mkdir -p "$ssh_dir"
             trap 'rm -rf "$ssh_dir"' EXIT
-            printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
+            printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$ssh_dir/key"
             # GitHub's published host key (gh api meta).
             echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$ssh_dir/known_hosts"
-            git -c "core.sshCommand=ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ssh_dir/known_hosts -o StrictHostKeyChecking=yes" \
+            git -c "core.sshCommand=ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=$ssh_dir/known_hosts -o StrictHostKeyChecking=yes" \
               push --atomic "git@github.com:$GITHUB_REPOSITORY.git" $refs
           else
             auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
             echo "::add-mask::$auth"
-            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push --atomic origin $refs
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push --atomic origin $refs || {
+              echo "::error::Push refused. If a ruleset protects the channel branches, set PUBLISH_DEPLOY_KEY in the release environment."; exit 1; }
           fi
       - name: Refresh the jsDelivr mirror
         env:

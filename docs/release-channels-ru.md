@@ -54,8 +54,9 @@ Push обычный (без force) и атомарный: если ветка у
 патч тогда уже опубликован, новый прогон остановится на «feed already serves
 revision N», а зеркало обновляют командой
 `python tools/purge_mirror.py --channel <канал>` (само оно обновится за 12 часов).
-Коммиты workflow не запускают другие
-workflow (Hook Tests, Builder).
+Коммит, меняющий только `updates/` и `CHANGELOG.md`, Builder не пересобирает;
+запушенный deploy-ключом он запускает Hook Tests, через `GITHUB_TOKEN` — ни
+одного другого workflow.
 
 **Какие старые payload'ы остаются.** `publish_hook.py` сам по себе оставляет
 payload из *локального* манифеста, а это не всегда то, что получили телефоны
@@ -93,9 +94,14 @@ PR, одобренный владельцем (набор правил ниже)
 Правила для коллабораторов (один раз): *Settings → Rules → Rulesets → New
 branch ruleset* `channel branches`, *Active*; ветки `main` и
 `android-ui-and-update-loader`; правила *Restrict deletions*, *Block force
-pushes*, *Require a pull request before merging* с 1 обязательным одобрением;
-*Bypass list*: *Repository admin* (владелец и Claude пушат напрямую, как
-раньше) и *Deploy keys* (workflow). `GITHUB_TOKEN` обходить правила не
+pushes*, *Require a pull request before merging* с 1 обязательным одобрением,
+*Dismiss stale pull request approvals when new commits are pushed* и *Require
+approval of the most recent reviewable push* (коммит, добавленный после
+одобрения, требует его заново); *Bypass list*, каждому *Always*: *Repository
+admin* (владелец и Claude пушат напрямую, как раньше) и *Deploy keys*
+(workflow). Если в списке нет deploy keys — создать правила через API
+(`bypass_actors`: `{"actor_type": "DeployKey", "bypass_mode": "always"}`).
+Проверить один раз прогоном в тестовый канал. `GITHUB_TOKEN` обходить правила не
 может, поэтому workflow пушит deploy-ключом:
 `ssh-keygen -t ed25519 -N "" -C publish-patch -f publish-patch`, затем
 *Settings → Deploy keys → Add* `publish-patch.pub` с *Allow write access*, а
