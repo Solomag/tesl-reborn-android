@@ -23,6 +23,7 @@
     }
     return terms;
   }
+  const COLLECTION_WIDE_SCRIPT = /[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/;
   const someIn = (set, test) => { for (const value of set) if (test(value)) return true; return false; };
   // card: {subtypes: number[], meta(): metadata, premium, unique, isNew(), double()};
   // words: the localized "premium", "unique", "new" and "double".
@@ -46,7 +47,10 @@
       if (words.isNew.includes(q) && card.isNew()) return true;
       if (words.double.includes(q) && card.double()) return true;
       if (abbreviation(q) || keyword(q)) return true;
-      if (q.length < 3) return false;
+      // Reborn's 3-letter minimum keeps "wo" from matching half the cards;
+      // in Chinese, Japanese and Korean one or two characters are a word
+      // (龙, 抽, 召唤), so a query with such a character has no minimum.
+      if (q.length < 3 && !COLLECTION_WIDE_SCRIPT.test(q)) return false;
       const x = m();
       return x.name.includes(q) || x.description.includes(q) || x.icons.has(q) || subtype(q) || tokens(q);
     }

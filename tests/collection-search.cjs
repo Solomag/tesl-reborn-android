@@ -31,6 +31,10 @@ assert(m('/gw') && !m('/g') && m('gw'), 'initials match whole, also as a plain w
 assert(m('wolf') && m('damage') && m('strength') && m('creat'), 'name, text, colour icon, type');
 assert(!m('wo'), 'a plain word under 3 letters is only initials or keyword');
 assert(m('gu'), 'a short plain word still finds a keyword prefix');
+const dragon = card({meta:{name:'古龙', description:'召唤：抽一张牌。', subTypes:new Set(['生物','龙']), tokens:new Set(['道具'])}});
+assert(m('龙', dragon) && m('抽', dragon) && m('召唤', dragon) && m('生物', dragon) && m('道具', dragon) && !m('行动', dragon),
+  'Chinese words of one or two characters search name, text, type and tokens');
+assert(m('ドラ', card({meta:{name:'ドラゴン'}})) && m('용', card({meta:{name:'용의 숨결'}})), 'Japanese and Korean too');
 assert(m('grim -orc') && !m('grim -wolf') && !m('grim orc'), 'every word must hold; - excludes');
 assert(!m('$zzz'), 'unknown class matches nothing');
 const plain = card({unique:true, premium:true, isNew:true, double:true, meta:{name:'x'}});

@@ -14906,6 +14906,7 @@ ${stack}`);
     }
     return terms;
   }
+  const COLLECTION_WIDE_SCRIPT = /[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/;
   const someIn = (set, test) => {
     for (const value of set) if (test(value)) return true;
     return false;
@@ -14929,7 +14930,7 @@ ${stack}`);
       if (words.isNew.includes(q) && card.isNew()) return true;
       if (words.double.includes(q) && card.double()) return true;
       if (abbreviation(q) || keyword(q)) return true;
-      if (q.length < 3) return false;
+      if (q.length < 3 && !COLLECTION_WIDE_SCRIPT.test(q)) return false;
       const x = m();
       return x.name.includes(q) || x.description.includes(q) || x.icons.has(q) || subtype(q) || tokens(q);
     }
