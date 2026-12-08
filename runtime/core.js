@@ -13189,16 +13189,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "Sign-in no longer stops at error 5008 (ClientHttpErrorUnknown) when the server fails the device login: the game signs in with your saved password instead.",
-    ru: "\u0412\u0445\u043E\u0434 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u043E\u0441\u0442\u0430\u043D\u0430\u0432\u043B\u0438\u0432\u0430\u0435\u0442\u0441\u044F \u043D\u0430 \u043E\u0448\u0438\u0431\u043A\u0435 5008 (ClientHttpErrorUnknown), \u043A\u043E\u0433\u0434\u0430 \u0441\u0435\u0440\u0432\u0435\u0440 \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u0432\u0445\u043E\u0434 \u043F\u043E \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0443: \u0438\u0433\u0440\u0430 \u0432\u0445\u043E\u0434\u0438\u0442 \u043F\u043E \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u043E\u043C\u0443 \u043F\u0430\u0440\u043E\u043B\u044E.",
-    de: "Die Anmeldung bleibt nicht mehr bei Fehler 5008 (ClientHttpErrorUnknown) stehen, wenn der Server die Ger\xE4teanmeldung ablehnt: Das Spiel meldet sich mit dem gespeicherten Passwort an.",
-    es: "El inicio de sesi\xF3n ya no se detiene en el error 5008 (ClientHttpErrorUnknown) cuando el servidor falla con el inicio por dispositivo: el juego entra con tu contrase\xF1a guardada.",
-    fr: "La connexion ne s'arr\xEAte plus sur l'erreur 5008 (ClientHttpErrorUnknown) quand le serveur \xE9choue \xE0 la connexion par appareil : le jeu se connecte avec ton mot de passe enregistr\xE9.",
-    it: "L'accesso non si ferma pi\xF9 sull'errore 5008 (ClientHttpErrorUnknown) quando il server non riesce l'accesso tramite dispositivo: il gioco entra con la password salvata.",
-    pl: "Logowanie nie zatrzymuje si\u0119 ju\u017C na b\u0142\u0119dzie 5008 (ClientHttpErrorUnknown), gdy serwer nie przyjmie logowania urz\u0105dzeniem: gra loguje si\u0119 zapisanym has\u0142em.",
-    pt: "O login n\xE3o para mais no erro 5008 (ClientHttpErrorUnknown) quando o servidor falha no login pelo dispositivo: o jogo entra com a sua senha salva.",
-    tr: "Sunucu cihazla giri\u015Fi ba\u015Faramad\u0131\u011F\u0131nda giri\u015F art\u0131k 5008 (ClientHttpErrorUnknown) hatas\u0131nda durmuyor: oyun kay\u0131tl\u0131 \u015Fifrenle giri\u015F yap\u0131yor.",
-    zh: "\u670D\u52A1\u5668\u8BBE\u5907\u767B\u5F55\u5931\u8D25\u65F6\uFF0C\u767B\u5F55\u4E0D\u518D\u505C\u5728\u9519\u8BEF 5008\uFF08ClientHttpErrorUnknown\uFF09\uFF1A\u6E38\u620F\u4F1A\u6539\u7528\u5DF2\u4FDD\u5B58\u7684\u5BC6\u7801\u767B\u5F55\u3002"
+    en: "Collection search finds Chinese, Japanese and Korean words of one or two characters again (\u9F99, \u62BD, \u53EC\u5524).",
+    ru: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u043A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u0438 \u0441\u043D\u043E\u0432\u0430 \u043D\u0430\u0445\u043E\u0434\u0438\u0442 \u043A\u0438\u0442\u0430\u0439\u0441\u043A\u0438\u0435, \u044F\u043F\u043E\u043D\u0441\u043A\u0438\u0435 \u0438 \u043A\u043E\u0440\u0435\u0439\u0441\u043A\u0438\u0435 \u0441\u043B\u043E\u0432\u0430 \u0438\u0437 \u043E\u0434\u043D\u043E\u0433\u043E-\u0434\u0432\u0443\u0445 \u0437\u043D\u0430\u043A\u043E\u0432 (\u9F99, \u62BD, \u53EC\u5524).",
+    de: "Die Sammlungssuche findet wieder chinesische, japanische und koreanische W\xF6rter aus ein oder zwei Zeichen (\u9F99, \u62BD, \u53EC\u5524).",
+    es: "La b\xFAsqueda de la colecci\xF3n vuelve a encontrar palabras chinas, japonesas y coreanas de uno o dos caracteres (\u9F99, \u62BD, \u53EC\u5524).",
+    fr: "La recherche de la collection trouve \xE0 nouveau les mots chinois, japonais et cor\xE9ens d'un ou deux caract\xE8res (\u9F99, \u62BD, \u53EC\u5524).",
+    it: "La ricerca nella collezione trova di nuovo le parole cinesi, giapponesi e coreane di uno o due caratteri (\u9F99, \u62BD, \u53EC\u5524).",
+    pl: "Wyszukiwanie w kolekcji znowu znajduje chi\u0144skie, japo\u0144skie i korea\u0144skie s\u0142owa z jednego lub dw\xF3ch znak\xF3w (\u9F99, \u62BD, \u53EC\u5524).",
+    pt: "A busca da cole\xE7\xE3o volta a encontrar palavras chinesas, japonesas e coreanas de um ou dois caracteres (\u9F99, \u62BD, \u53EC\u5524).",
+    tr: "Koleksiyon aramas\u0131 bir veya iki karakterlik \xC7ince, Japonca ve Korece kelimeleri yeniden buluyor (\u9F99, \u62BD, \u53EC\u5524).",
+    zh: "\u6536\u85CF\u641C\u7D22\u91CD\u65B0\u53EF\u4EE5\u641C\u7D22\u4E00\u5230\u4E24\u4E2A\u5B57\u7684\u4E2D\u6587\u3001\u65E5\u6587\u548C\u97E9\u6587\u8BCD\u8BED\uFF08\u5982 \u9F99\u3001\u62BD\u3001\u53EC\u5524\uFF09\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

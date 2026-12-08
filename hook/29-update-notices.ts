@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "Sign-in no longer stops at error 5008 (ClientHttpErrorUnknown) when the server fails the device login: the game signs in with your saved password instead.",
-    ru: "Вход больше не останавливается на ошибке 5008 (ClientHttpErrorUnknown), когда сервер не принял вход по устройству: игра входит по сохранённому паролю.",
-    de: "Die Anmeldung bleibt nicht mehr bei Fehler 5008 (ClientHttpErrorUnknown) stehen, wenn der Server die Geräteanmeldung ablehnt: Das Spiel meldet sich mit dem gespeicherten Passwort an.",
-    es: "El inicio de sesión ya no se detiene en el error 5008 (ClientHttpErrorUnknown) cuando el servidor falla con el inicio por dispositivo: el juego entra con tu contraseña guardada.",
-    fr: "La connexion ne s'arrête plus sur l'erreur 5008 (ClientHttpErrorUnknown) quand le serveur échoue à la connexion par appareil : le jeu se connecte avec ton mot de passe enregistré.",
-    it: "L'accesso non si ferma più sull'errore 5008 (ClientHttpErrorUnknown) quando il server non riesce l'accesso tramite dispositivo: il gioco entra con la password salvata.",
-    pl: "Logowanie nie zatrzymuje się już na błędzie 5008 (ClientHttpErrorUnknown), gdy serwer nie przyjmie logowania urządzeniem: gra loguje się zapisanym hasłem.",
-    pt: "O login não para mais no erro 5008 (ClientHttpErrorUnknown) quando o servidor falha no login pelo dispositivo: o jogo entra com a sua senha salva.",
-    tr: "Sunucu cihazla girişi başaramadığında giriş artık 5008 (ClientHttpErrorUnknown) hatasında durmuyor: oyun kayıtlı şifrenle giriş yapıyor.",
-    zh: "服务器设备登录失败时，登录不再停在错误 5008（ClientHttpErrorUnknown）：游戏会改用已保存的密码登录。"
+    en: "Collection search finds Chinese, Japanese and Korean words of one or two characters again (龙, 抽, 召唤).",
+    ru: "Поиск по коллекции снова находит китайские, японские и корейские слова из одного-двух знаков (龙, 抽, 召唤).",
+    de: "Die Sammlungssuche findet wieder chinesische, japanische und koreanische Wörter aus ein oder zwei Zeichen (龙, 抽, 召唤).",
+    es: "La búsqueda de la colección vuelve a encontrar palabras chinas, japonesas y coreanas de uno o dos caracteres (龙, 抽, 召唤).",
+    fr: "La recherche de la collection trouve à nouveau les mots chinois, japonais et coréens d'un ou deux caractères (龙, 抽, 召唤).",
+    it: "La ricerca nella collezione trova di nuovo le parole cinesi, giapponesi e coreane di uno o due caratteri (龙, 抽, 召唤).",
+    pl: "Wyszukiwanie w kolekcji znowu znajduje chińskie, japońskie i koreańskie słowa z jednego lub dwóch znaków (龙, 抽, 召唤).",
+    pt: "A busca da coleção volta a encontrar palavras chinesas, japonesas e coreanas de um ou dois caracteres (龙, 抽, 召唤).",
+    tr: "Koleksiyon araması bir veya iki karakterlik Çince, Japonca ve Korece kelimeleri yeniden buluyor (龙, 抽, 召唤).",
+    zh: "收藏搜索重新可以搜索一到两个字的中文、日文和韩文词语（如 龙、抽、召唤）。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

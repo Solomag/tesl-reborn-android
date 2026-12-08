@@ -11,6 +11,13 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.327
+
+- Collection search finds **Chinese, Japanese and Korean** words of one or
+  two characters again (龙, 抽, 召唤, 道具): since v3.324 a plain search word
+  needed at least 3 characters.
+- Logs and reports hide device IDs and fingerprints as well.
+
 ## v4.326 — Stable
 
 - Sign-in no longer stops at **error 5008** (ClientHttpErrorUnknown, only
