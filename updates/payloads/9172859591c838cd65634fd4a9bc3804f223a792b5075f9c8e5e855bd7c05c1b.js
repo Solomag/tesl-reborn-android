@@ -3545,7 +3545,7 @@ try {
 }
 const tagPtr = Memory.allocUtf8String("tesl-hook");
 function redactLog(message) {
-  return String(message).replace(/("[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]{0,40}"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"').replace(/(\\"[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email)[A-Za-z_-]{0,40}\\"\s*:\s*\\")(?:\\\\(?:\\\\|\\"|\\[^\\"]|[^\\])|\\[^\\"]|[^\\])*(?=\\"|\\*$)/gi, "$1[REDACTED]").replace(/\b(?:Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]").replace(/((?:authorization|x-session-token)\s*:\s*)[^\r\n]*/gi, "$1[REDACTED]").replace(/\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2}/g, "[REDACTED-JWT]").replace(/(auto login as )[^\r\n]*/i, "$1[omitted]");
+  return String(message).replace(/("[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email|device_?id|deviceUniqueIdentifier|fingerprint)[A-Za-z_-]{0,40}"\s*:\s*")(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/gi, '$1[REDACTED]"').replace(/(\\"[A-Za-z_-]{0,40}(?:password|ticket|token|secret|authorization|auth_?code|username|email|device_?id|deviceUniqueIdentifier|fingerprint)[A-Za-z_-]{0,40}\\"\s*:\s*\\")(?:\\\\(?:\\\\|\\"|\\[^\\"]|[^\\])|\\[^\\"]|[^\\])*(?=\\"|\\*$)/gi, "$1[REDACTED]").replace(/\b(?:Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]").replace(/((?:authorization|x-session-token)\s*:\s*)[^\r\n]*/gi, "$1[REDACTED]").replace(/\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2}/g, "[REDACTED-JWT]").replace(/(auto login as )[^\r\n]*/i, "$1[omitted]");
 }
 let portLog = null;
 try {
@@ -5716,6 +5716,28 @@ Il2Cpp.perform(() => {
       return "(unreadable)";
     }
   };
+  const DEVICE_LOGIN_NO_DEVICE_SESSION = 15;
+  function deviceLoginFallback(code) {
+    return code === 2 || code === 5e3 || code >= 5008 && code <= 5037;
+  }
+  section("device login fallback", () => {
+    const done = nested(img, "SparkleServices.BNETDeviceIdAuth", "<DoAuth>c__AnonStorey1").method("<>m__0", 1);
+    done.implementation = function(result) {
+      try {
+        const field = result.field("resultCode");
+        const code = enumVal(field.value);
+        if (deviceLoginFallback(code)) {
+          const boxed = field.type.class.alloc();
+          boxed.field("value__").value = DEVICE_LOGIN_NO_DEVICE_SESSION;
+          field.value = boxed.unbox();
+          log(`device login: failed (${code}); going on to the password login`);
+        }
+      } catch (error) {
+        log(`device login fallback: ${error}`);
+      }
+      return done.invokeRaw(this.handle, result);
+    };
+  });
   section("bundles: desktop behaviour", () => {
     const load = byName("AssetBundles.AssetBundleManager", "LoadAssetBundleInternal").virtualAddress;
     const platform = byName("PlatformUtils", "PlatformDownloadsBundles").virtualAddress;
@@ -13167,16 +13189,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "Collection search from Reborn 1.4.0: words find names, text, types and keywords; #guard keyword, @wolf type, $hlaalu class or house, /gw initials, -word excludes. The first search takes a moment.",
-    ru: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u043A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u0438 \u0438\u0437 Reborn 1.4.0: \u0441\u043B\u043E\u0432\u0430 \u0438\u0449\u0443\u0442 \u043F\u043E \u0438\u043C\u0435\u043D\u0438, \u0442\u0435\u043A\u0441\u0442\u0443, \u0442\u0438\u043F\u0430\u043C \u0438 \u043A\u043B\u044E\u0447\u0435\u0432\u044B\u043C \u0441\u043B\u043E\u0432\u0430\u043C; #guard \u2014 \u043A\u043B\u044E\u0447\u0435\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E, @wolf \u2014 \u0442\u0438\u043F, $hlaalu \u2014 \u043A\u043B\u0430\u0441\u0441 \u0438\u043B\u0438 \u0434\u043E\u043C, /gw \u2014 \u043F\u0435\u0440\u0432\u044B\u0435 \u0431\u0443\u043A\u0432\u044B, -\u0441\u043B\u043E\u0432\u043E \u0438\u0441\u043A\u043B\u044E\u0447\u0430\u0435\u0442. \u041F\u0435\u0440\u0432\u044B\u0439 \u043F\u043E\u0438\u0441\u043A \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u043F\u0430\u0440\u0443 \u0441\u0435\u043A\u0443\u043D\u0434.",
-    de: "Sammlungssuche aus Reborn 1.4.0: W\xF6rter finden Namen, Text, Typen und Schl\xFCsselw\xF6rter; #guard Schl\xFCsselwort, @wolf Typ, $hlaalu Klasse oder Haus, /gw Anfangsbuchstaben, -Wort schlie\xDFt aus. Die erste Suche dauert einen Moment.",
-    es: "B\xFAsqueda de colecci\xF3n de Reborn 1.4.0: las palabras buscan nombre, texto, tipos y palabras clave; #guard palabra clave, @wolf tipo, $hlaalu clase o casa, /gw iniciales, -palabra excluye. La primera b\xFAsqueda tarda un momento.",
-    fr: "Recherche de collection de Reborn 1.4.0 : les mots cherchent nom, texte, types et mots-cl\xE9s ; #guard mot-cl\xE9, @wolf type, $hlaalu classe ou maison, /gw initiales, -mot exclut. La premi\xE8re recherche prend un instant.",
-    it: "Ricerca nella collezione di Reborn 1.4.0: le parole cercano nome, testo, tipi e parole chiave; #guard parola chiave, @wolf tipo, $hlaalu classe o casata, /gw iniziali, -parola esclude. La prima ricerca richiede un attimo.",
-    pl: "Wyszukiwanie w kolekcji z Reborn 1.4.0: s\u0142owa szukaj\u0105 w nazwie, tek\u015Bcie, typach i s\u0142owach kluczowych; #guard s\u0142owo kluczowe, @wolf typ, $hlaalu klasa lub r\xF3d, /gw inicja\u0142y, -s\u0142owo wyklucza. Pierwsze wyszukiwanie chwil\u0119 trwa.",
-    pt: "Busca na cole\xE7\xE3o do Reborn 1.4.0: palavras procuram nome, texto, tipos e palavras-chave; #guard palavra-chave, @wolf tipo, $hlaalu classe ou casa, /gw iniciais, -palavra exclui. A primeira busca leva um instante.",
-    tr: "Reborn 1.4.0 koleksiyon aramas\u0131: kelimeler ad, metin, t\xFCr ve anahtar kelimelerde arar; #guard anahtar kelime, @wolf t\xFCr, $hlaalu s\u0131n\u0131f veya hane, /gw ba\u015F harfler, -kelime hari\xE7 tutar. \u0130lk arama biraz s\xFCrer.",
-    zh: "\u6765\u81EA Reborn 1.4.0 \u7684\u6536\u85CF\u641C\u7D22\uFF1A\u6309\u540D\u79F0\u3001\u63CF\u8FF0\u3001\u7C7B\u578B\u548C\u5173\u952E\u8BCD\u67E5\u627E\uFF1B#guard \u5173\u952E\u8BCD\uFF0C@wolf \u7C7B\u578B\uFF0C$hlaalu \u804C\u4E1A\u6216\u5BB6\u65CF\uFF0C/gw \u9996\u5B57\u6BCD\uFF0C-\u8BCD \u8868\u793A\u6392\u9664\u3002\u9996\u6B21\u641C\u7D22\u9700\u8981\u7247\u523B\u3002"
+    en: "Collection search finds Chinese, Japanese and Korean words of one or two characters again (\u9F99, \u62BD, \u53EC\u5524).",
+    ru: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u043A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u0438 \u0441\u043D\u043E\u0432\u0430 \u043D\u0430\u0445\u043E\u0434\u0438\u0442 \u043A\u0438\u0442\u0430\u0439\u0441\u043A\u0438\u0435, \u044F\u043F\u043E\u043D\u0441\u043A\u0438\u0435 \u0438 \u043A\u043E\u0440\u0435\u0439\u0441\u043A\u0438\u0435 \u0441\u043B\u043E\u0432\u0430 \u0438\u0437 \u043E\u0434\u043D\u043E\u0433\u043E-\u0434\u0432\u0443\u0445 \u0437\u043D\u0430\u043A\u043E\u0432 (\u9F99, \u62BD, \u53EC\u5524).",
+    de: "Die Sammlungssuche findet wieder chinesische, japanische und koreanische W\xF6rter aus ein oder zwei Zeichen (\u9F99, \u62BD, \u53EC\u5524).",
+    es: "La b\xFAsqueda de la colecci\xF3n vuelve a encontrar palabras chinas, japonesas y coreanas de uno o dos caracteres (\u9F99, \u62BD, \u53EC\u5524).",
+    fr: "La recherche de la collection trouve \xE0 nouveau les mots chinois, japonais et cor\xE9ens d'un ou deux caract\xE8res (\u9F99, \u62BD, \u53EC\u5524).",
+    it: "La ricerca nella collezione trova di nuovo le parole cinesi, giapponesi e coreane di uno o due caratteri (\u9F99, \u62BD, \u53EC\u5524).",
+    pl: "Wyszukiwanie w kolekcji znowu znajduje chi\u0144skie, japo\u0144skie i korea\u0144skie s\u0142owa z jednego lub dw\xF3ch znak\xF3w (\u9F99, \u62BD, \u53EC\u5524).",
+    pt: "A busca da cole\xE7\xE3o volta a encontrar palavras chinesas, japonesas e coreanas de um ou dois caracteres (\u9F99, \u62BD, \u53EC\u5524).",
+    tr: "Koleksiyon aramas\u0131 bir veya iki karakterlik \xC7ince, Japonca ve Korece kelimeleri yeniden buluyor (\u9F99, \u62BD, \u53EC\u5524).",
+    zh: "\u6536\u85CF\u641C\u7D22\u91CD\u65B0\u53EF\u4EE5\u641C\u7D22\u4E00\u5230\u4E24\u4E2A\u5B57\u7684\u4E2D\u6587\u3001\u65E5\u6587\u548C\u97E9\u6587\u8BCD\u8BED\uFF08\u5982 \u9F99\u3001\u62BD\u3001\u53EC\u5524\uFF09\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
@@ -14884,6 +14906,7 @@ ${stack}`);
     }
     return terms;
   }
+  const COLLECTION_WIDE_SCRIPT = /[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/;
   const someIn = (set, test) => {
     for (const value of set) if (test(value)) return true;
     return false;
@@ -14907,7 +14930,7 @@ ${stack}`);
       if (words.isNew.includes(q) && card.isNew()) return true;
       if (words.double.includes(q) && card.double()) return true;
       if (abbreviation(q) || keyword(q)) return true;
-      if (q.length < 3) return false;
+      if (q.length < 3 && !COLLECTION_WIDE_SCRIPT.test(q)) return false;
       const x = m();
       return x.name.includes(q) || x.description.includes(q) || x.icons.has(q) || subtype(q) || tokens(q);
     }
