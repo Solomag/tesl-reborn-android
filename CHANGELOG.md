@@ -11,6 +11,14 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.328
+
+- **Sign-in by device** works again. The game used to pose as the Windows
+  client (platform PC_CLIENT, a random fingerprint), so the server never
+  accepted its device login and every start signed in with the saved
+  password. Sign-in requests now go out as the Android game sends them. The
+  first start after this update signs in with the password once more.
+
 ## v4.327
 
 - Collection search finds **Chinese, Japanese and Korean** words of one or

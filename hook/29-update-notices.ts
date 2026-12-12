@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "Collection search finds Chinese, Japanese and Korean words of one or two characters again (龙, 抽, 召唤).",
-    ru: "Поиск по коллекции снова находит китайские, японские и корейские слова из одного-двух знаков (龙, 抽, 召唤).",
-    de: "Die Sammlungssuche findet wieder chinesische, japanische und koreanische Wörter aus ein oder zwei Zeichen (龙, 抽, 召唤).",
-    es: "La búsqueda de la colección vuelve a encontrar palabras chinas, japonesas y coreanas de uno o dos caracteres (龙, 抽, 召唤).",
-    fr: "La recherche de la collection trouve à nouveau les mots chinois, japonais et coréens d'un ou deux caractères (龙, 抽, 召唤).",
-    it: "La ricerca nella collezione trova di nuovo le parole cinesi, giapponesi e coreane di uno o due caratteri (龙, 抽, 召唤).",
-    pl: "Wyszukiwanie w kolekcji znowu znajduje chińskie, japońskie i koreańskie słowa z jednego lub dwóch znaków (龙, 抽, 召唤).",
-    pt: "A busca da coleção volta a encontrar palavras chinesas, japonesas e coreanas de um ou dois caracteres (龙, 抽, 召唤).",
-    tr: "Koleksiyon araması bir veya iki karakterlik Çince, Japonca ve Korece kelimeleri yeniden buluyor (龙, 抽, 召唤).",
-    zh: "收藏搜索重新可以搜索一到两个字的中文、日文和韩文词语（如 龙、抽、召唤）。"
+    en: "Sign-in by device works again: the game sends its own Android data instead of posing as the Windows client, so it no longer needs your saved password on every start. The first start after this update still signs in with the password once.",
+    ru: "Вход по устройству снова работает: игра отправляет свои данные Android, а не выдаёт себя за Windows-клиент, и больше не входит по сохранённому паролю при каждом запуске. Первый запуск после обновления ещё один раз войдёт по паролю.",
+    de: "Die Anmeldung per Gerät funktioniert wieder: Das Spiel sendet seine eigenen Android-Daten statt sich als Windows-Client auszugeben und braucht nicht mehr bei jedem Start das gespeicherte Passwort. Der erste Start nach diesem Update meldet sich noch einmal mit dem Passwort an.",
+    es: "El inicio de sesión por dispositivo vuelve a funcionar: el juego envía sus propios datos de Android en lugar de hacerse pasar por el cliente de Windows, así que ya no usa tu contraseña guardada en cada inicio. El primer inicio tras esta actualización aún entrará una vez con la contraseña.",
+    fr: "La connexion par appareil fonctionne à nouveau : le jeu envoie ses propres données Android au lieu de se faire passer pour le client Windows, et n'utilise plus ton mot de passe enregistré à chaque lancement. Le premier lancement après cette mise à jour se connecte encore une fois avec le mot de passe.",
+    it: "L'accesso tramite dispositivo funziona di nuovo: il gioco invia i propri dati Android invece di fingersi il client Windows, quindi non usa più la password salvata a ogni avvio. Il primo avvio dopo questo aggiornamento entra ancora una volta con la password.",
+    pl: "Logowanie urządzeniem znowu działa: gra wysyła własne dane Androida zamiast udawać klienta Windows, więc nie loguje się już zapisanym hasłem przy każdym uruchomieniu. Pierwsze uruchomienie po tej aktualizacji jeszcze raz zaloguje się hasłem.",
+    pt: "O login pelo dispositivo voltou a funcionar: o jogo envia os próprios dados do Android em vez de se passar pelo cliente do Windows, então não usa mais a sua senha salva a cada início. O primeiro início após esta atualização ainda entra uma vez com a senha.",
+    tr: "Cihazla giriş yeniden çalışıyor: oyun Windows istemcisi gibi davranmak yerine kendi Android verilerini gönderiyor, bu yüzden artık her açılışta kayıtlı şifreni kullanmıyor. Bu güncellemeden sonraki ilk açılış bir kez daha şifreyle giriş yapar.",
+    zh: "设备登录重新可用：游戏发送自己的 Android 数据，不再伪装成 Windows 客户端，因此不再每次启动都用已保存的密码登录。更新后的第一次启动仍会用密码登录一次。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
