@@ -3520,9 +3520,6 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 const CONFIG_URL = "https://tesl-reborn.com/config.json";
 const PLUGIN_VERSION = "1.4.0-beta";
-const COMPONENT_TYPE = "win";
-const MAJOR_VERSION = "db-630167952";
-const CHANGELIST = "317259";
 const TAG = "[tesl-hook]";
 const EMOJI_SOURCE = {
   url: "https://tesl-reborn.com/download/tesl-reborn-plugin-1.3.1-beta.zip",
@@ -3629,12 +3626,6 @@ function channelFrom(settings) {
   }
   return "live";
 }
-function fillBase(req, channel) {
-  req.field("channel").value = Il2Cpp.string(channel);
-  req.field("majorVersion").value = Il2Cpp.string(MAJOR_VERSION);
-  req.field("changelist").value = Il2Cpp.string(CHANGELIST);
-  req.field("componentType").value = Il2Cpp.string(COMPONENT_TYPE);
-}
 function call(o, name, ...a) {
   return o.method(name).invoke(...a);
 }
@@ -3652,21 +3643,13 @@ function bodyOf(req) {
 }
 const OVERRIDES_PATH = "/sdcard/Android/data/com.bethsoft.theelderscrollslegends/files/tesl-hook.json";
 function loadOverrides() {
-  const o = {
-    componentType: COMPONENT_TYPE,
-    majorVersion: MAJOR_VERSION,
-    changelist: CHANGELIST,
-    channel: "prod-live",
-    os: "WINDOWS",
-    platform: "PC_CLIENT",
-    osVersion: "10"
-  };
+  const o = {};
   try {
     const extra = JSON.parse(File.readAllText(OVERRIDES_PATH));
     for (const k of Object.keys(extra)) o[k] = String(extra[k]);
     log(`overrides loaded from ${OVERRIDES_PATH}`);
   } catch (_) {
-    log("no tesl-hook.json, using default overrides");
+    log("no tesl-hook.json, auth requests are sent unmodified");
   }
   return o;
 }
@@ -5510,10 +5493,6 @@ Il2Cpp.perform(() => {
           changed.push(k);
         }
       }
-      if (uri.indexOf("bnetUsernameAndPasswordLogin") >= 0) {
-        obj.fingerprint = freshFingerprint();
-        if (changed.indexOf("fingerprint") < 0) changed.push("fingerprint");
-      }
       if (changed.length === 0) {
         log(`normalizer: ${uri.split("/").pop()} needs no change`);
         return;
@@ -6086,11 +6065,6 @@ void platform_leave (GumInvocationContext * ic) { if (depth > 0) gum_invocation_
     } catch (e) {
       return false;
     }
-  }
-  function freshFingerprint() {
-    let hex = "";
-    for (let i = 0; i < 16; i++) hex += Math.floor(Math.random() * 256).toString(16).padStart(2, "0");
-    return hex;
   }
   function newWith(klass, ...args) {
     const o = klass.alloc(), root = o.ref(false);

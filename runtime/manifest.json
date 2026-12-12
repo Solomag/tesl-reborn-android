@@ -6,8 +6,8 @@
   "abi": "arm64-v8a",
   "revision": 327,
   "version": "android-327-cjk-collection-search",
-  "bytes": 661658,
-  "sha256": "9172859591c838cd65634fd4a9bc3804f223a792b5075f9c8e5e855bd7c05c1b",
+  "bytes": 660728,
+  "sha256": "76403470446610b124477dc1cffa0347a454cbeb71791f75a7a1467c78285d11",
   "resources": [
     {
       "name": "people.json",
@@ -20,5 +20,5 @@
       "bytes": 748977
     }
   ],
-  "sourceSha256": "1e9dfc2fef8b521413fcd01aa3803be85ec90ae5f0ccddcc14dd70aaded971f1"
+  "sourceSha256": "43778916177d245950dbbf8406b8c954231c1df85dfd67ce0bfd1f6904b1b1d7"
 }

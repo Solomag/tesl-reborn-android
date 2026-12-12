@@ -35,13 +35,6 @@ function channelFrom(settings: Il2Cpp.Object | null): string {
   return "live";
 }
 
-function fillBase(req: Il2Cpp.Object, channel: string) {
-  req.field<Il2Cpp.String>("channel").value = Il2Cpp.string(channel);
-  req.field<Il2Cpp.String>("majorVersion").value = Il2Cpp.string(MAJOR_VERSION);
-  req.field<Il2Cpp.String>("changelist").value = Il2Cpp.string(CHANGELIST);
-  req.field<Il2Cpp.String>("componentType").value = Il2Cpp.string(COMPONENT_TYPE);
-}
-
 function call(o: Il2Cpp.Object, name: string, ...a: any[]): any { return (o.method(name) as any).invoke(...a); }
 
 
@@ -57,21 +50,19 @@ function bodyOf(req: Il2Cpp.Object): string {
   } catch (e) { return `(unreadable: ${e})`; }
 }
 
-// Overrides applied to every auth request before it is sent, so the server sees a Windows PC client.
-// Defaults mirror the capture of the real Windows/Steam client; any key can be changed (or added, e.g.
-// loginPlatform, bnetKeyPlatform, channel, deviceName) without rebuilding via:
+// Auth requests go out as the Android game sends them (platform ANDROID, loginPlatform Android): the
+// service derives the fingerprint from that device metadata, and device-ID login only works with it
+// (maker83, 12.12.2026; checked on the Palace, patch 332). For debugging, fields can still be overridden
+// without rebuilding via:
 //   adb push tesl-hook.json /sdcard/Android/data/com.bethsoft.theelderscrollslegends/files/tesl-hook.json
 const OVERRIDES_PATH = "/sdcard/Android/data/com.bethsoft.theelderscrollslegends/files/tesl-hook.json";
 function loadOverrides(): Record<string, string> {
-  const o: Record<string, string> = {
-    componentType: COMPONENT_TYPE, majorVersion: MAJOR_VERSION, changelist: CHANGELIST,
-    channel: "prod-live", os: "WINDOWS", platform: "PC_CLIENT", osVersion: "10",
-  };
+  const o: Record<string, string> = {};
   try {
     const extra = JSON.parse((File as any).readAllText(OVERRIDES_PATH));
     for (const k of Object.keys(extra)) o[k] = String(extra[k]);
     log(`overrides loaded from ${OVERRIDES_PATH}`);
-  } catch (_) { log("no tesl-hook.json, using default overrides"); }
+  } catch (_) { log("no tesl-hook.json, auth requests are sent unmodified"); }
   return o;
 }
 

@@ -81,12 +81,20 @@ assert.equal(vm.runInContext('pendingLogin.password',captured),'сложный"�
 console.log('PASS: UTF-8 login capture without legacy escape() global');
 
 let rewritten;
-const request=Buffer.from(JSON.stringify({componentType:'android',language:'en',password:'сложный"пароль',fingerprint:'old'}),'utf8');
-const normalizer={escape:undefined,unescape:undefined,byteClass:{},overrides:{componentType:'win'},textOverlay:()=>"",resourceLanguage:()=>"ru_ru",shapedLanguage:()=>"ru",freshFingerprint:()=>"fresh",log:()=>{},
- call:(_,method,value)=>method==='get_RawData'?{handle:{isNull:()=>false},length:request.length,get:i=>request[i]}:(rewritten=value),
- Il2Cpp:{array:(_,length)=>{const bytes=new Uint8Array(length);bytes.set=(index,value)=>{bytes[index]=value};return bytes}}};
-vm.createContext(normalizer);vm.runInContext(extract('  function rewriteAuthBody(', '  // The credentials of the login'),normalizer);
-normalizer.rewriteAuthBody({},'https://tesl-reborn.com/api/account/bnetUsernameAndPasswordLogin');
-const normalized=JSON.parse(Buffer.from(rewritten).toString('utf8'));
-assert.equal(normalized.password,'сложный"пароль');assert.equal(normalized.componentType,'win');assert.equal(normalized.language,'ru');assert.equal(normalized.fingerprint,'fresh');
-console.log('PASS: Unicode auth normalization, selected game language and fresh fingerprint without deprecated JS globals');
+const request=Buffer.from(JSON.stringify({componentType:'android',platform:'ANDROID',loginPlatform:'Android',language:'en',password:'сложный"пароль',fingerprint:'game'}),'utf8');
+function normalize(overrides,language){
+ rewritten=undefined;
+ const normalizer={escape:undefined,unescape:undefined,byteClass:{},overrides,textOverlay:()=>"",resourceLanguage:()=>language,shapedLanguage:()=>"ru",log:()=>{},
+  call:(_,method,value)=>method==='get_RawData'?{handle:{isNull:()=>false},length:request.length,get:i=>request[i]}:(rewritten=value),
+  Il2Cpp:{array:(_,length)=>{const bytes=new Uint8Array(length);bytes.set=(index,value)=>{bytes[index]=value};return bytes}}};
+ vm.createContext(normalizer);vm.runInContext(extract('  function rewriteAuthBody(', '  // The credentials of the login'),normalizer);
+ normalizer.rewriteAuthBody({},'https://tesl-reborn.com/api/account/bnetUsernameAndPasswordLogin');
+ return rewritten&&JSON.parse(Buffer.from(rewritten).toString('utf8'));
+}
+assert.equal(normalize({},""),undefined,'without a language or tesl-hook.json the request goes out unmodified');
+let normalized=normalize({},"ru_ru");
+assert.equal(normalized.password,'сложный"пароль');assert.equal(normalized.language,'ru');
+assert.equal(normalized.componentType,'android');assert.equal(normalized.platform,'ANDROID');assert.equal(normalized.loginPlatform,'Android');assert.equal(normalized.fingerprint,'game');
+normalized=normalize({componentType:'win'},"ru_ru");
+assert.equal(normalized.componentType,'win');assert.equal(normalized.fingerprint,'game');
+console.log('PASS: Unicode auth normalization keeps the Android values and the game fingerprint; only language and debug overrides change');

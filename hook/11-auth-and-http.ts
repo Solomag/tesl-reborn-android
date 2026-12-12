@@ -81,9 +81,8 @@
     };
   });
 
-  // 1c) Make every auth request look like the Windows client. The server expects a Windows PC client; Android
-  //     values such as componentType "android" are the prime suspects for its HTTP 500 on username/password login.
-  //     The body is rewritten by the hook in the "http header" section below, which runs on the HTTP worker
+  // 1c) Auth requests keep the game's own Android values; only the language (and any debug override from
+  //     tesl-hook.json) is changed. The body is rewritten by the hook in the "http header" section below, which runs on the HTTP worker
   //     thread right before the request is written to the socket. It has to be done there and not in
   //     HTTPRequest.Send(): a request that the game creates from within our own callback (the auto login)
   //     would escape the Send() interceptor completely, because Frida cannot run a nested interceptor
@@ -109,7 +108,7 @@
     });
   });
 
-  // Rewrites the JSON body of an auth request so that the service sees a Windows client.
+  // Rewrites the JSON body of an auth request: the selected game language and debug overrides.
   function rewriteAuthBody(req: Il2Cpp.Object, uri: string): void {
     try {
       if (uri.indexOf("/api/account/") < 0) return;
@@ -131,12 +130,6 @@
       }
       for (const k of Object.keys(overrides)) {
         if (k in obj && obj[k] !== overrides[k]) { obj[k] = overrides[k]; changed.push(k); }
-      }
-      // The service registers the source fingerprint instead of updating it, so a fingerprint can only be
-      // used once. Every login therefore needs a new one (the Linux rebuild retries with a fresh one too).
-      if (uri.indexOf("bnetUsernameAndPasswordLogin") >= 0) {
-        obj.fingerprint = freshFingerprint();
-        if (changed.indexOf("fingerprint") < 0) changed.push("fingerprint");
       }
       if (changed.length === 0) { log(`normalizer: ${uri.split("/").pop()} needs no change`); return; }
       const out = encodeURIComponent(JSON.stringify(obj)).replace(/%([0-9A-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));

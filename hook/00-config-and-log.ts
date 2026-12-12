@@ -10,10 +10,6 @@ declare const console: { log(...a: any[]): void };
 
 const CONFIG_URL = "https://tesl-reborn.com/config.json";
 const PLUGIN_VERSION = "1.4.0-beta";     // sent as X-TeslRebornPlugin-Version (= Plugin.GetVersionString(): version + "-beta"); bump when the plugin updates
-// The server expects a Windows/Steam client, so we present as one:
-const COMPONENT_TYPE = "win";
-const MAJOR_VERSION = "db-630167952";    // hardcoded by the plugin
-const CHANGELIST = "317259";             // SourceControlVersion.GetChangelist() on the Windows build
 const TAG = "[tesl-hook]";
 // The chat emoji atlas of the Reborn PC plugin. It is not in git: the
 // Builder puts the plugin's copy into the APK, and a phone whose APK lacks

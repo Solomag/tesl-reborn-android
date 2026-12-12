@@ -216,14 +216,6 @@
     } catch (e) { return false; }
   }
 
-  // A new source fingerprint: 32 hex digits without dashes, the way the game
-  // generates it (Guid.NewGuid().ToString("N")).
-  function freshFingerprint(): string {
-    let hex = "";
-    for (let i = 0; i < 16; i++) hex += Math.floor(Math.random() * 256).toString(16).padStart(2, "0");
-    return hex;
-  }
-
   // Allocates an object and runs its constructor with the given arguments.
   function newWith(klass: Il2Cpp.Class, ...args: any[]): Il2Cpp.Object {
     const o = klass.alloc(), root = o.ref(false);
