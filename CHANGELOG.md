@@ -11,7 +11,7 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
-## v4.328
+## v4.328 — Stable
 
 - **Sign-in by device** works again. The game used to pose as the Windows
   client (platform PC_CLIENT, a random fingerprint), so the server never
@@ -26,7 +26,7 @@ goes up when a new APK is needed), the second the patch. A Builder is
   needed at least 3 characters.
 - Logs and reports hide device IDs and fingerprints as well.
 
-## v4.326 — Stable
+## v4.326
 
 - Sign-in no longer stops at **error 5008** (ClientHttpErrorUnknown, only
   Retry) on the second start: when the Reborn server fails the sign-in by
@@ -110,7 +110,7 @@ goes up when a new APK is needed), the second the patch. A Builder is
   gives Unity back the screen surface or the go-ahead it missed and goes
   on drawing, instead of waiting for a restart.
 
-## v2.317 — Stable
+## v2.317
 
 - Deck win/loss labels no longer fill the log with errors after the deck
   list is closed (the labels themselves looked fine).
