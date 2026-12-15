@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "On some phones (Xiaomi) the game's libraries load twice and the patch did not notice the game starting: the game showed a connection error and later lost its language pack. The patch now looks for the game itself.",
-    ru: "На некоторых телефонах (Xiaomi) библиотеки игры загружаются дважды, и патч не замечал запуска игры: игра показывала ошибку соединения, а потом теряла языковой пакет. Теперь патч сам ищет запущенную игру.",
-    de: "Auf manchen Handys (Xiaomi) werden die Bibliotheken des Spiels doppelt geladen, und der Patch bemerkte den Spielstart nicht: Das Spiel zeigte einen Verbindungsfehler und verlor später sein Sprachpaket. Der Patch sucht das Spiel jetzt selbst.",
-    es: "En algunos teléfonos (Xiaomi) las bibliotecas del juego se cargan dos veces y el parche no detectaba el inicio del juego: el juego mostraba un error de conexión y luego perdía su paquete de idioma. Ahora el parche busca el juego por sí mismo.",
-    fr: "Sur certains téléphones (Xiaomi), les bibliothèques du jeu se chargent deux fois et le patch ne voyait pas le jeu démarrer : le jeu affichait une erreur de connexion puis perdait son pack de langue. Le patch cherche désormais le jeu lui-même.",
-    it: "Su alcuni telefoni (Xiaomi) le librerie del gioco vengono caricate due volte e la patch non si accorgeva dell'avvio del gioco: il gioco mostrava un errore di connessione e poi perdeva il pacchetto lingua. Ora la patch cerca il gioco da sola.",
-    pl: "Na niektórych telefonach (Xiaomi) biblioteki gry wczytują się dwa razy i łatka nie zauważała startu gry: gra pokazywała błąd połączenia, a potem traciła pakiet językowy. Teraz łatka sama szuka gry.",
-    pt: "Em alguns celulares (Xiaomi) as bibliotecas do jogo carregam duas vezes e o patch não percebia o início do jogo: o jogo mostrava um erro de conexão e depois perdia o pacote de idioma. Agora o patch procura o jogo sozinho.",
-    tr: "Bazı telefonlarda (Xiaomi) oyunun kütüphaneleri iki kez yükleniyor ve yama oyunun başladığını fark etmiyordu: oyun bağlantı hatası gösteriyor, sonra dil paketini kaybediyordu. Yama artık oyunu kendisi arıyor.",
-    zh: "在部分手机（小米）上，游戏的库会被加载两次，补丁察觉不到游戏启动：游戏会显示连接错误，之后还会丢失语言包。现在补丁会自行查找游戏。"
+    en: "Diagnostics for phones (Xiaomi) where the game's libraries load twice: the patch now records what loads them a second time, for the diagnostic report. Nothing else changes.",
+    ru: "Диагностика для телефонов (Xiaomi), где библиотеки игры загружаются дважды: теперь патч записывает, кто загружает их второй раз, — для диагностического отчёта. Больше ничего не меняется.",
+    de: "Diagnose für Handys (Xiaomi), auf denen die Bibliotheken des Spiels doppelt geladen werden: Der Patch hält jetzt fest, was sie ein zweites Mal lädt, für den Diagnosebericht. Sonst ändert sich nichts.",
+    es: "Diagnóstico para teléfonos (Xiaomi) donde las bibliotecas del juego se cargan dos veces: el parche ahora registra qué las carga por segunda vez, para el informe de diagnóstico. Nada más cambia.",
+    fr: "Diagnostic pour les téléphones (Xiaomi) où les bibliothèques du jeu se chargent deux fois : le patch note désormais ce qui les charge une deuxième fois, pour le rapport de diagnostic. Rien d'autre ne change.",
+    it: "Diagnostica per i telefoni (Xiaomi) in cui le librerie del gioco vengono caricate due volte: ora la patch registra cosa le carica una seconda volta, per il rapporto diagnostico. Nient'altro cambia.",
+    pl: "Diagnostyka dla telefonów (Xiaomi), na których biblioteki gry wczytują się dwa razy: łatka zapisuje teraz, co wczytuje je drugi raz, do raportu diagnostycznego. Nic więcej się nie zmienia.",
+    pt: "Diagnóstico para celulares (Xiaomi) em que as bibliotecas do jogo carregam duas vezes: o patch agora registra o que as carrega pela segunda vez, para o relatório de diagnóstico. Nada mais muda.",
+    tr: "Oyunun kütüphanelerinin iki kez yüklendiği telefonlar (Xiaomi) için tanılama: yama artık onları ikinci kez neyin yüklediğini tanılama raporu için kaydediyor. Başka bir şey değişmiyor.",
+    zh: "针对游戏库会被加载两次的手机（小米）的诊断：补丁现在会记录是什么第二次加载了它们，写入诊断报告。其他没有变化。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

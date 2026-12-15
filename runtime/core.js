@@ -99,6 +99,130 @@ function teslRebornSecondCopy(variable, what) {
   return false;
 }
 if (teslRebornSecondCopy('TESL_REBORN_CORE', 'core')) return;
+// Who loads the game's libraries (report 153). On a Xiaomi (HyperOS) the game
+// process loads libmain.so, and with it our gadget and libil2cpp.so, a second
+// time. The game's Java loads "main" in one place only, the static initializer
+// of com.unity3d.player.UnityPlayer, so a second load means a second class
+// loader of the app in the game process; our own Java runs in :resources. This
+// logs the Java stack (and native callers) of each such load, so a report
+// shows what created it: the core's own first load right away (this code runs
+// on the main thread, inside that load), then every dlopen of libmain,
+// libunity or libil2cpp for a minute, at most a few times. Diagnostics only:
+// any failure is logged and nothing else changes.
+(function () {
+  const WATCH = /(^|\/)(libmain|libunity|libil2cpp)\.so$/;
+  // libmain, the load this is for, has its own budget: the other libraries
+  // load first and must not use it up.
+  const MAX_TRACES = { libmain: 4, other: 6 }, WATCH_MS = 60000, ENTRY = 900;
+  const used = { libmain: 0, other: 0 };
+  let traces = 0, busy = false;
+
+  // Long text in several logcat lines: one entry keeps 900 characters, head included.
+  const say = (priority, head, text) => {
+    const CHUNK = Math.max(200, ENTRY - head.length - 12);
+    const parts = [];
+    let part = '';
+    for (const line of String(text).split('\n')) {
+      const piece = line.replace(/\s+$/, '').slice(0, CHUNK);
+      if (!piece) continue;
+      if (part && part.length + piece.length + 3 > CHUNK) { parts.push(part); part = ''; }
+      part += (part ? ' | ' : '') + piece.trim();
+    }
+    if (part) parts.push(part);
+    if (!parts.length) parts.push('(empty)');
+    parts.forEach((p, i) => teslRebornLog(priority, `${head} [${i + 1}/${parts.length}] ${p}`));
+  };
+
+  // The current thread's Java stack through JNI: Log.getStackTraceString(new Throwable()).
+  const javaStack = () => {
+    const word = Process.pointerSize;
+    const art = Process.getModuleByName('libart.so');
+    const createdVMs = new NativeFunction(art.getExportByName('JNI_GetCreatedJavaVMs'), 'int', ['pointer', 'int', 'pointer']);
+    const vmOut = Memory.alloc(word), count = Memory.alloc(4);
+    if (createdVMs(vmOut, 1, count) !== 0 || count.readS32() < 1) return 'no Java VM';
+    const vm = vmOut.readPointer();
+    const getEnv = new NativeFunction(vm.readPointer().add(6 * word).readPointer(), 'int', ['pointer', 'pointer', 'int']);
+    const envOut = Memory.alloc(word);
+    if (getEnv(vm, envOut, 0x10006) !== 0) return 'thread not attached to Java';
+    const env = envOut.readPointer();
+    const jni = (index, result, args) =>
+      new NativeFunction(env.readPointer().add(index * word).readPointer(), result, ['pointer'].concat(args));
+    const pushFrame = jni(19, 'int', ['int']), popFrame = jni(20, 'pointer', ['pointer']);
+    const findClass = jni(6, 'pointer', ['pointer']);
+    const getMethod = jni(33, 'pointer', ['pointer', 'pointer', 'pointer']);
+    const newObject = jni(30, 'pointer', ['pointer', 'pointer', 'pointer']);
+    const getStaticMethod = jni(113, 'pointer', ['pointer', 'pointer', 'pointer']);
+    const callStaticObject = jni(116, 'pointer', ['pointer', 'pointer', 'pointer']);
+    const exceptionCheck = jni(228, 'uint8', []), exceptionClear = jni(17, 'void', []);
+    const utfChars = jni(169, 'pointer', ['pointer', 'pointer']), releaseUtf = jni(170, 'void', ['pointer', 'pointer']);
+    const text = Memory.allocUtf8String;
+    if (pushFrame(env, 16) !== 0) return 'no JNI local frame';
+    try {
+      const checked = (what, value) => {
+        if (exceptionCheck(env)) { exceptionClear(env); throw Error(`${what} threw`); }
+        if (value !== undefined && value.isNull()) throw Error(`${what} returned null`);
+        return value;
+      };
+      const throwableClass = checked('FindClass Throwable', findClass(env, text('java/lang/Throwable')));
+      const init = checked('Throwable()', getMethod(env, throwableClass, text('<init>'), text('()V')));
+      const throwable = checked('new Throwable', newObject(env, throwableClass, init, NULL));
+      const logClass = checked('FindClass Log', findClass(env, text('android/util/Log')));
+      const method = checked('getStackTraceString', getStaticMethod(env, logClass, text('getStackTraceString'),
+        text('(Ljava/lang/Throwable;)Ljava/lang/String;')));
+      const args = Memory.alloc(word);
+      args.writePointer(throwable);
+      const stack = checked('getStackTraceString()', callStaticObject(env, logClass, method, args));
+      const chars = checked('GetStringUTFChars', utfChars(env, stack, NULL));
+      try { return chars.readUtf8String(); } finally { releaseUtf(env, stack, chars); }
+    } finally { popFrame(env, NULL); }
+  };
+
+  const nativeCallers = context => {
+    try {
+      // Without a context: the current stack, which starts in the JS engine.
+      const frames = context ? Thread.backtrace(context, Backtracer.ACCURATE).slice(0, 16) : Thread.backtrace().slice(0, 40);
+      return frames.map(address => {
+        const m = Process.findModuleByAddress(address);
+        return m ? `${m.name}@${m.base}+${address.sub(m.base)}` : `${address}`;
+      }).join(' ');
+    } catch (error) { return `unavailable: ${error}`; }
+  };
+
+  const trace = (priority, kind, what, context) => {
+    if (busy || used[kind] >= MAX_TRACES[kind]) return;
+    busy = true;
+    used[kind]++;
+    traces++;
+    try {
+      let stack;
+      try { stack = javaStack(); } catch (error) { stack = `Java stack unavailable: ${error}`; }
+      say(priority, `load trace ${traces}: ${what}; Java:`, stack);
+      say(priority, `load trace ${traces}: native:`, nativeCallers(context));
+    } catch (_) {} finally { busy = false; }
+  };
+
+  try { trace(4, 'libmain', `core loaded in process ${Process.id}`, undefined); } catch (_) {}
+
+  try {
+    const libdl = Process.getModuleByName('libdl.so');
+    const hooks = [];
+    for (const name of ['android_dlopen_ext', 'dlopen']) {
+      hooks.push(Interceptor.attach(libdl.getExportByName(name), {
+        onEnter(args) {
+          try {
+            if (busy || args[0].isNull()) return;
+            const path = args[0].readCString();
+            const found = path && WATCH.exec(path);
+            if (found) trace(5, found[2] === 'libmain' ? 'libmain' : 'other',
+              `${name}(${path}) on thread ${Process.getCurrentThreadId()}`, this.context);
+          } catch (_) {}
+        },
+      }));
+    }
+    setTimeout(() => { for (const hook of hooks) try { hook.detach(); } catch (_) {} }, WATCH_MS);
+  } catch (error) { teslRebornLog(5, `load trace: cannot watch dlopen: ${error}`); }
+})();
+
 // Private, bounded diagnostics. No IL2CPP or Android UI is needed to write.
 function createPortLog(io, redact) {
   const limit = 128 * 1024;
@@ -13389,16 +13513,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "On some phones (Xiaomi) the game's libraries load twice and the patch did not notice the game starting: the game showed a connection error and later lost its language pack. The patch now looks for the game itself.",
-    ru: "\u041D\u0430 \u043D\u0435\u043A\u043E\u0442\u043E\u0440\u044B\u0445 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0430\u0445 (Xiaomi) \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438 \u0438\u0433\u0440\u044B \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u044E\u0442\u0441\u044F \u0434\u0432\u0430\u0436\u0434\u044B, \u0438 \u043F\u0430\u0442\u0447 \u043D\u0435 \u0437\u0430\u043C\u0435\u0447\u0430\u043B \u0437\u0430\u043F\u0443\u0441\u043A\u0430 \u0438\u0433\u0440\u044B: \u0438\u0433\u0440\u0430 \u043F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u043B\u0430 \u043E\u0448\u0438\u0431\u043A\u0443 \u0441\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u044F, \u0430 \u043F\u043E\u0442\u043E\u043C \u0442\u0435\u0440\u044F\u043B\u0430 \u044F\u0437\u044B\u043A\u043E\u0432\u043E\u0439 \u043F\u0430\u043A\u0435\u0442. \u0422\u0435\u043F\u0435\u0440\u044C \u043F\u0430\u0442\u0447 \u0441\u0430\u043C \u0438\u0449\u0435\u0442 \u0437\u0430\u043F\u0443\u0449\u0435\u043D\u043D\u0443\u044E \u0438\u0433\u0440\u0443.",
-    de: "Auf manchen Handys (Xiaomi) werden die Bibliotheken des Spiels doppelt geladen, und der Patch bemerkte den Spielstart nicht: Das Spiel zeigte einen Verbindungsfehler und verlor sp\xE4ter sein Sprachpaket. Der Patch sucht das Spiel jetzt selbst.",
-    es: "En algunos tel\xE9fonos (Xiaomi) las bibliotecas del juego se cargan dos veces y el parche no detectaba el inicio del juego: el juego mostraba un error de conexi\xF3n y luego perd\xEDa su paquete de idioma. Ahora el parche busca el juego por s\xED mismo.",
-    fr: "Sur certains t\xE9l\xE9phones (Xiaomi), les biblioth\xE8ques du jeu se chargent deux fois et le patch ne voyait pas le jeu d\xE9marrer : le jeu affichait une erreur de connexion puis perdait son pack de langue. Le patch cherche d\xE9sormais le jeu lui-m\xEAme.",
-    it: "Su alcuni telefoni (Xiaomi) le librerie del gioco vengono caricate due volte e la patch non si accorgeva dell'avvio del gioco: il gioco mostrava un errore di connessione e poi perdeva il pacchetto lingua. Ora la patch cerca il gioco da sola.",
-    pl: "Na niekt\xF3rych telefonach (Xiaomi) biblioteki gry wczytuj\u0105 si\u0119 dwa razy i \u0142atka nie zauwa\u017Ca\u0142a startu gry: gra pokazywa\u0142a b\u0142\u0105d po\u0142\u0105czenia, a potem traci\u0142a pakiet j\u0119zykowy. Teraz \u0142atka sama szuka gry.",
-    pt: "Em alguns celulares (Xiaomi) as bibliotecas do jogo carregam duas vezes e o patch n\xE3o percebia o in\xEDcio do jogo: o jogo mostrava um erro de conex\xE3o e depois perdia o pacote de idioma. Agora o patch procura o jogo sozinho.",
-    tr: "Baz\u0131 telefonlarda (Xiaomi) oyunun k\xFCt\xFCphaneleri iki kez y\xFCkleniyor ve yama oyunun ba\u015Flad\u0131\u011F\u0131n\u0131 fark etmiyordu: oyun ba\u011Flant\u0131 hatas\u0131 g\xF6steriyor, sonra dil paketini kaybediyordu. Yama art\u0131k oyunu kendisi ar\u0131yor.",
-    zh: "\u5728\u90E8\u5206\u624B\u673A\uFF08\u5C0F\u7C73\uFF09\u4E0A\uFF0C\u6E38\u620F\u7684\u5E93\u4F1A\u88AB\u52A0\u8F7D\u4E24\u6B21\uFF0C\u8865\u4E01\u5BDF\u89C9\u4E0D\u5230\u6E38\u620F\u542F\u52A8\uFF1A\u6E38\u620F\u4F1A\u663E\u793A\u8FDE\u63A5\u9519\u8BEF\uFF0C\u4E4B\u540E\u8FD8\u4F1A\u4E22\u5931\u8BED\u8A00\u5305\u3002\u73B0\u5728\u8865\u4E01\u4F1A\u81EA\u884C\u67E5\u627E\u6E38\u620F\u3002"
+    en: "Diagnostics for phones (Xiaomi) where the game's libraries load twice: the patch now records what loads them a second time, for the diagnostic report. Nothing else changes.",
+    ru: "\u0414\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0430 \u0434\u043B\u044F \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u043E\u0432 (Xiaomi), \u0433\u0434\u0435 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438 \u0438\u0433\u0440\u044B \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u044E\u0442\u0441\u044F \u0434\u0432\u0430\u0436\u0434\u044B: \u0442\u0435\u043F\u0435\u0440\u044C \u043F\u0430\u0442\u0447 \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442, \u043A\u0442\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u0442 \u0438\u0445 \u0432\u0442\u043E\u0440\u043E\u0439 \u0440\u0430\u0437, \u2014 \u0434\u043B\u044F \u0434\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u0447\u0435\u0441\u043A\u043E\u0433\u043E \u043E\u0442\u0447\u0451\u0442\u0430. \u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
+    de: "Diagnose f\xFCr Handys (Xiaomi), auf denen die Bibliotheken des Spiels doppelt geladen werden: Der Patch h\xE4lt jetzt fest, was sie ein zweites Mal l\xE4dt, f\xFCr den Diagnosebericht. Sonst \xE4ndert sich nichts.",
+    es: "Diagn\xF3stico para tel\xE9fonos (Xiaomi) donde las bibliotecas del juego se cargan dos veces: el parche ahora registra qu\xE9 las carga por segunda vez, para el informe de diagn\xF3stico. Nada m\xE1s cambia.",
+    fr: "Diagnostic pour les t\xE9l\xE9phones (Xiaomi) o\xF9 les biblioth\xE8ques du jeu se chargent deux fois : le patch note d\xE9sormais ce qui les charge une deuxi\xE8me fois, pour le rapport de diagnostic. Rien d'autre ne change.",
+    it: "Diagnostica per i telefoni (Xiaomi) in cui le librerie del gioco vengono caricate due volte: ora la patch registra cosa le carica una seconda volta, per il rapporto diagnostico. Nient'altro cambia.",
+    pl: "Diagnostyka dla telefon\xF3w (Xiaomi), na kt\xF3rych biblioteki gry wczytuj\u0105 si\u0119 dwa razy: \u0142atka zapisuje teraz, co wczytuje je drugi raz, do raportu diagnostycznego. Nic wi\u0119cej si\u0119 nie zmienia.",
+    pt: "Diagn\xF3stico para celulares (Xiaomi) em que as bibliotecas do jogo carregam duas vezes: o patch agora registra o que as carrega pela segunda vez, para o relat\xF3rio de diagn\xF3stico. Nada mais muda.",
+    tr: "Oyunun k\xFCt\xFCphanelerinin iki kez y\xFCklendi\u011Fi telefonlar (Xiaomi) i\xE7in tan\u0131lama: yama art\u0131k onlar\u0131 ikinci kez neyin y\xFCkledi\u011Fini tan\u0131lama raporu i\xE7in kaydediyor. Ba\u015Fka bir \u015Fey de\u011Fi\u015Fmiyor.",
+    zh: "\u9488\u5BF9\u6E38\u620F\u5E93\u4F1A\u88AB\u52A0\u8F7D\u4E24\u6B21\u7684\u624B\u673A\uFF08\u5C0F\u7C73\uFF09\u7684\u8BCA\u65AD\uFF1A\u8865\u4E01\u73B0\u5728\u4F1A\u8BB0\u5F55\u662F\u4EC0\u4E48\u7B2C\u4E8C\u6B21\u52A0\u8F7D\u4E86\u5B83\u4EEC\uFF0C\u5199\u5165\u8BCA\u65AD\u62A5\u544A\u3002\u5176\u4ED6\u6CA1\u6709\u53D8\u5316\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
