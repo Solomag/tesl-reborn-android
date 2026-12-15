@@ -11,7 +11,14 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
-## v4.331
+## v4.332
+
+- Fixes 331: on Android 14 (the Xiaomi) the game closed right at start. The
+  new diagnostic also looked up which libraries called the load, and that
+  lookup crashed while a library was loading. It now only records the Java
+  call stack of a second load of the game, which worked there.
+
+## v4.331 — replaced by 332 (closed the game at start on Android 14)
 
 - Diagnostics only. On the Xiaomi phone where the game loads its own
   libraries into memory twice, the patch now records in its diagnostic

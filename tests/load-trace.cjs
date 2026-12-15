@@ -1,5 +1,6 @@
 // Who loads the game's libraries (report 153): the Java stack of each load of
-// libmain/libunity/libil2cpp goes to logcat, through JNI.
+// libmain goes to logcat, through JNI. Report 154: nothing inside the hook may
+// walk the loaded libraries (backtrace, module lookup); that crashed Android 14.
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const guard = fs.readFileSync('runtime/process-guard.js', 'utf8');
 const trace = fs.readFileSync('runtime/load-trace.js', 'utf8');
@@ -27,9 +28,10 @@ function world({ attached = true, throwsAt = null, stack = STACK } = {}) {
     __android_log_write: (priority, tag, text) => { w.logs.push([priority, text]); return 0; },
     JNI_GetCreatedJavaVMs: (out, size, count) => { out.value = vmPointer; count.value = 1; return 0; },
   };
+  const forbidden = name => () => { throw Error(`${name} walks the loaded libraries`); };
   const c = { console: { log() {} }, NULL, Backtracer: { ACCURATE: 'accurate' },
     setTimeout: (fn, ms) => { w.timers.push([fn, ms]); },
-    Thread: { backtrace: context => [{ sub: () => '0x10', toString: () => '0x7010' }] },
+    Thread: { backtrace: forbidden('Thread.backtrace') },
     Memory: { allocUtf8String: x => x, alloc: () => ({ value: null, readPointer() { return this.value; }, writePointer(v) { this.value = v; }, readS32() { return this.value; } }) },
     NativeFunction: function (address) {
       if (typeof address === 'string') return natives[address];
@@ -45,7 +47,7 @@ function world({ attached = true, throwsAt = null, stack = STACK } = {}) {
     Interceptor: { attach(address, callbacks) { const hook = { address, callbacks, detached: false, detach() { this.detached = true; } }; w.hooks.push(hook); return hook; } },
     Process: { id: 77, pointerSize: 8, getCurrentThreadId: () => 77,
       getModuleByName: () => ({ getExportByName: name => name }),
-      findModuleByAddress: () => ({ name: 'libnativeloader.so', base: '0x7000' }) } };
+      findModuleByAddress: forbidden('findModuleByAddress'), enumerateModules: forbidden('enumerateModules') } };
   vm.createContext(c);
   vm.runInContext(guard + '\n' + trace, c);
   w.dlopen = (name, path) => {
@@ -59,31 +61,25 @@ const texts = w => w.logs.map(([, t]) => t);
 {
   const w = world();
   assert(w.logs.some(([p, t]) => p === 4 && /^load trace 1: core loaded in process 77; Java: \[1\/1\] .*UnityPlayer\.<clinit>/.test(t)));
-  assert(texts(w).some(t => /^load trace 1: native: \[1\/1\] libnativeloader\.so@0x7000\+0x10/.test(t)));
+  assert(!texts(w).some(t => /^load trace \d+: native:|walks the loaded/.test(t)), 'no native callers');
   assert.equal(w.frames, 0, 'local frame popped');
   assert(w.released, 'UTF chars released');
-  assert.deepEqual(w.hooks.map(h => h.address), ['android_dlopen_ext', 'dlopen']);
+  assert.deepEqual(w.hooks.map(h => h.address), ['android_dlopen_ext']);
   assert.equal(w.timers[0][1], 60000);
   const before = w.logs.length;
-  w.dlopen('android_dlopen_ext', '/data/app/x/lib/arm64/libfoo.so');
-  w.dlopen('dlopen', null);
-  assert.equal(w.logs.length, before, 'other libraries are not traced');
+  for (const other of ['/data/app/x/lib/arm64/libfoo.so', '/data/app/x/lib/arm64/libunity.so', '/data/app/x/lib/arm64/libil2cpp.so', null])
+    w.dlopen('android_dlopen_ext', other);
+  assert.equal(w.logs.length, before, 'only libmain is traced');
   w.dlopen('android_dlopen_ext', '/data/app/x/lib/arm64/libmain.so');
   assert(w.logs.some(([p, t]) => p === 5 && /^load trace 2: android_dlopen_ext\(\/data\/app\/x\/lib\/arm64\/libmain\.so\) on thread 77; Java: .*UnityPlayer/.test(t)));
-  w.dlopen('dlopen', 'libil2cpp.so');
-  assert(texts(w).some(t => /^load trace 3: dlopen\(libil2cpp\.so\)/.test(t)));
-  for (let i = 0; i < 10; i++) w.dlopen('dlopen', 'libunity.so');
-  const numbers = () => new Set(texts(w).map(t => /^load trace (\d+)/.exec(t)[1])).size;
-  assert.equal(numbers(), 8, 'other libraries: at most 6 traces');
-  // libmain keeps its own budget after the others used theirs.
-  w.dlopen('android_dlopen_ext', '/data/app/y/lib/arm64/libmain.so');
-  assert(texts(w).some(t => /^load trace 9: android_dlopen_ext\(\/data\/app\/y\/lib\/arm64\/libmain\.so\)/.test(t)));
   for (let i = 0; i < 5; i++) w.dlopen('android_dlopen_ext', '/data/app/y/lib/arm64/libmain.so');
-  assert.equal(numbers(), 10, 'libmain: at most 4 traces');
+  const numbers = () => new Set(texts(w).map(t => /^load trace (\d+)/.exec(t)[1])).size;
+  assert.equal(numbers(), 4, 'at most 4 traces');
+  assert(!texts(w).some(t => /walks the loaded/.test(t)));
   w.timers[0][0]();
   assert(w.hooks.every(h => h.detached), 'hooks removed after a minute');
 }
-console.log('PASS: load trace — Java stack of the first load and of later library loads');
+console.log('PASS: load trace — Java stack of the first load and of later libmain loads, no library walk');
 
 {
   const w = world({ attached: false });

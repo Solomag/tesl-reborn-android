@@ -3,17 +3,18 @@
 // time. The game's Java loads "main" in one place only, the static initializer
 // of com.unity3d.player.UnityPlayer, so a second load means a second class
 // loader of the app in the game process; our own Java runs in :resources. This
-// logs the Java stack (and native callers) of each such load, so a report
-// shows what created it: the core's own first load right away (this code runs
-// on the main thread, inside that load), then every dlopen of libmain,
-// libunity or libil2cpp for a minute, at most a few times. Diagnostics only:
-// any failure is logged and nothing else changes.
+// logs the Java stack of each such load, so a report shows what created it:
+// the core's own first load right away (this code runs on the main thread,
+// inside that load), then each android_dlopen_ext of libmain (the path of
+// System.loadLibrary) for a minute, at most 4 times. Diagnostics only: any
+// failure is logged and nothing else changes.
+// Report 154 (331): native callers crashed the game on Android 14. Frida's
+// backtrace and module lookup walk the loaded libraries (dl_iterate_phdr)
+// and faulted inside a library load. Only JNI runs inside the hook now, and
+// only for libmain; JNI there worked on that phone.
 (function () {
-  const WATCH = /(^|\/)(libmain|libunity|libil2cpp)\.so$/;
-  // libmain, the load this is for, has its own budget: the other libraries
-  // load first and must not use it up.
-  const MAX_TRACES = { libmain: 4, other: 6 }, WATCH_MS = 60000, ENTRY = 900;
-  const used = { libmain: 0, other: 0 };
+  const WATCH = /(^|\/)libmain\.so$/;
+  const MAX_TRACES = 4, WATCH_MS = 60000, ENTRY = 900;
   let traces = 0, busy = false;
 
   // Long text in several logcat lines: one entry keeps 900 characters, head included.
@@ -76,48 +77,30 @@
     } finally { popFrame(env, NULL); }
   };
 
-  const nativeCallers = context => {
-    try {
-      // Without a context: the current stack, which starts in the JS engine.
-      const frames = context ? Thread.backtrace(context, Backtracer.ACCURATE).slice(0, 16) : Thread.backtrace().slice(0, 40);
-      return frames.map(address => {
-        const m = Process.findModuleByAddress(address);
-        return m ? `${m.name}@${m.base}+${address.sub(m.base)}` : `${address}`;
-      }).join(' ');
-    } catch (error) { return `unavailable: ${error}`; }
-  };
-
-  const trace = (priority, kind, what, context) => {
-    if (busy || used[kind] >= MAX_TRACES[kind]) return;
+  const trace = (priority, what) => {
+    if (busy || traces >= MAX_TRACES) return;
     busy = true;
-    used[kind]++;
     traces++;
     try {
       let stack;
       try { stack = javaStack(); } catch (error) { stack = `Java stack unavailable: ${error}`; }
       say(priority, `load trace ${traces}: ${what}; Java:`, stack);
-      say(priority, `load trace ${traces}: native:`, nativeCallers(context));
     } catch (_) {} finally { busy = false; }
   };
 
-  try { trace(4, 'libmain', `core loaded in process ${Process.id}`, undefined); } catch (_) {}
+  try { trace(4, `core loaded in process ${Process.id}`); } catch (_) {}
 
   try {
     const libdl = Process.getModuleByName('libdl.so');
-    const hooks = [];
-    for (const name of ['android_dlopen_ext', 'dlopen']) {
-      hooks.push(Interceptor.attach(libdl.getExportByName(name), {
-        onEnter(args) {
-          try {
-            if (busy || args[0].isNull()) return;
-            const path = args[0].readCString();
-            const found = path && WATCH.exec(path);
-            if (found) trace(5, found[2] === 'libmain' ? 'libmain' : 'other',
-              `${name}(${path}) on thread ${Process.getCurrentThreadId()}`, this.context);
-          } catch (_) {}
-        },
-      }));
-    }
-    setTimeout(() => { for (const hook of hooks) try { hook.detach(); } catch (_) {} }, WATCH_MS);
+    const hook = Interceptor.attach(libdl.getExportByName('android_dlopen_ext'), {
+      onEnter(args) {
+        try {
+          if (busy || traces >= MAX_TRACES || args[0].isNull()) return;
+          const path = args[0].readCString();
+          if (path && WATCH.test(path)) trace(5, `android_dlopen_ext(${path}) on thread ${Process.getCurrentThreadId()}`);
+        } catch (_) {}
+      },
+    });
+    setTimeout(() => { try { hook.detach(); } catch (_) {} }, WATCH_MS);
   } catch (error) { teslRebornLog(5, `load trace: cannot watch dlopen: ${error}`); }
 })();
