@@ -17,6 +17,8 @@ import org.json.JSONObject;
 public final class LaunchActivity extends Activity {
   /** A running game is asked about an update at most this often. */
   static final long RUNNING_CHECK_INTERVAL = 10 * 60 * 1000L;
+  /** Set by the resource screen after it verified the data and started nothing. */
+  static final String FROM_SETUP_EXTRA = "org.teslreborn.setup.FROM_SETUP";
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private PrelaunchUpdater.Cancellation cancel = new PrelaunchUpdater.Cancellation();
@@ -31,11 +33,13 @@ public final class LaunchActivity extends Activity {
     super.onCreate(state);
     DiagnosticsActivity.installShortcut(this);
     Intent target = new Intent(this, ResourceActivity.class);
+    String gameActivity = null;
     try {
       JSONObject setup;
       try (InputStream in = getAssets().open("tesl-reborn/setup.json")) {
         setup = new JSONObject(new String(PackInstaller.read(in, 256 * 1024), "UTF-8"));
       }
+      gameActivity = setup.optString("gameActivity", null);
       File root = getExternalFilesDir(null);
       external = root;
       if (root == null) throw new java.io.IOException("App storage is unavailable");
@@ -76,6 +80,13 @@ public final class LaunchActivity extends Activity {
       }
     } catch (Exception ignored) {
       /* Missing/unverified data opens the installer. */
+    }
+    // The resource screen has just verified the data itself: never send the
+    // player back to it from here, start the game as it did before.
+    if (getIntent().getBooleanExtra(FROM_SETUP_EXTRA, false) && gameActivity != null) {
+      target = new Intent(Intent.ACTION_MAIN);
+      target.setClassName(getPackageName(), gameActivity);
+      target.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
     }
     destination = target;
     startGame("skipped");

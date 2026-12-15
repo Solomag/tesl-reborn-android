@@ -11,6 +11,15 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## Builder, 15 December 2026
+
+- **Builder:** in APKs it builds, *Play* on the setup screen (after
+  installing a language pack, for example) checks for a patch update first,
+  as the game icon does. Before, a phone whose patch failed to start, and
+  whose game then deleted the language pack, started every time from the
+  setup screen and never got the patch that fixes it. A game that is still
+  running is resumed as before.
+
 ## v4.329
 
 - On some phones (seen on a Xiaomi with Android 14) the patch could load into

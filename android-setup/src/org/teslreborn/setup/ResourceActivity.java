@@ -1000,6 +1000,20 @@ public class ResourceActivity extends Activity {
   private void startGame() {
     if (isDestroyed()) return;
     try {
+      // A cold start goes through the update check, as from the icon (report
+      // 151): a patch that cannot start leaves the game unpatched, and the
+      // game then deletes the language pack, so every start would come from
+      // here and never reach the feed. A running game is resumed as before.
+      if (!GameProcess.running(this)) {
+        Intent gate = new Intent(this, LaunchActivity.class);
+        gate.putExtra(LaunchActivity.FROM_SETUP_EXTRA, true);
+        gate.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        startActivity(gate);
+        overridePendingTransition(0, 0);
+        finish();
+        overridePendingTransition(0, 0);
+        return;
+      }
       Intent intent = new Intent(Intent.ACTION_MAIN);
       intent.addCategory(Intent.CATEGORY_LAUNCHER);
       intent.setClassName(getPackageName(), setup.getString("gameActivity"));
