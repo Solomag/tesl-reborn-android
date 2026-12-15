@@ -4,10 +4,10 @@
   "loaderApi": 1,
   "gameVersionCode": 11009,
   "abi": "arm64-v8a",
-  "revision": 331,
-  "version": "android-331-load-trace",
-  "bytes": 679496,
-  "sha256": "3869e1d3a14798383a9099f607b74240c7b98a53d4bd049be70e524d3a36f76b",
-  "url": "https://raw.githubusercontent.com/Solomag/tesl-reborn-android/android-ui-and-update-loader/updates/payloads/3869e1d3a14798383a9099f607b74240c7b98a53d4bd049be70e524d3a36f76b.js",
-  "signature": "ad5802a20c4cab5131c65a505789e47884fc1e14418185175e4db25584d7f11011a6a4d2d8d04dbda4cdfda9152ce93dedca4b6e814f892e014bb0884b568003"
+  "revision": 332,
+  "version": "android-332-load-trace-safe",
+  "bytes": 678845,
+  "sha256": "f36c99b30bb30939387c3f3869e9d78bf891df2ab0db050621b1cf64ff73b97f",
+  "url": "https://raw.githubusercontent.com/Solomag/tesl-reborn-android/android-ui-and-update-loader/updates/payloads/f36c99b30bb30939387c3f3869e9d78bf891df2ab0db050621b1cf64ff73b97f.js",
+  "signature": "614fee6a2a177fb52d7a5f88195e77ff4b3314350cf2b43eb412b1ed587a572b77dc4cfbbd400cf93a742d02f0696da236cb49a6a4c0423dfa38c8330100ce08"
 }
