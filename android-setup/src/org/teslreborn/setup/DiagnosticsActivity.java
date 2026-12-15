@@ -63,7 +63,7 @@ public final class DiagnosticsActivity extends Activity {
     ExecutorService reader = Executors.newSingleThreadExecutor(); java.lang.Process process = null;
     try {
       process = new ProcessBuilder("logcat", "-d", "-t", "1500", "-v", "threadtime",
-          "tesl-hook:I", "Unity:W", "AndroidRuntime:E", "DEBUG:E", "*:S").redirectErrorStream(true).start();
+          "tesl-hook:I", "Unity:W", "AndroidRuntime:E", "DEBUG:E", "linker:W", "Frida:I", "*:S").redirectErrorStream(true).start();
       final InputStream input = process.getInputStream();
       Future<String> result = reader.submit(() -> {
         ByteArrayOutputStream out = new ByteArrayOutputStream(); byte[] buffer = new byte[8192]; int count;

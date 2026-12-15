@@ -12,7 +12,10 @@ if (imports?.length !== 1) throw Error('Expected exactly one bridge import');
 const code = transformSync(source.replace(/^import "frida-il2cpp-bridge";$/m, ''), {
   loader: 'ts', target: 'es2020', legalComments: 'inline'
 }).code;
-const core = '// TESL-REBORN-ANDROID-CORE v1\n' + readFileSync('runtime/port-log.js', 'utf8') + '\n' + readFileSync('runtime/il2cpp-bridge.js', 'utf8') + '\n// hook.ts\n' + code;
+// The core runs inside the loader's function wrapper (update-engine evaluate),
+// so the guard may return before any hook is installed (runtime/process-guard.js).
+const guard = readFileSync('runtime/process-guard.js', 'utf8');
+const core = '// TESL-REBORN-ANDROID-CORE v1\n' + guard + "if (teslRebornSecondCopy('TESL_REBORN_CORE', 'core')) return;\n" + readFileSync('runtime/port-log.js', 'utf8') + '\n' + readFileSync('runtime/il2cpp-bridge.js', 'utf8') + '\n// hook.ts\n' + code;
 const old = JSON.parse(readFileSync('runtime/manifest.json', 'utf8'));
 const meta = { ...old, sourceSha256: createHash('sha256').update(source).digest('hex'), bytes: Buffer.byteLength(core), sha256: createHash('sha256').update(core).digest('hex') };
 writeFileSync('runtime/core.js', core);
@@ -30,7 +33,7 @@ if (!Array.isArray(allowedFeeds) || !allowedFeeds.length ||
 if (glue.split('__EMBEDDED_RELEASE__').length !== 2) throw Error('Invalid loader template');
 // The loader checks release signatures with the same ed25519 code as the core.
 const nacl = transformSync(readFileSync('hook/05-tweetnacl-verify.ts', 'utf8'), { loader: 'ts', target: 'es2020', legalComments: 'inline' }).code;
-const loader = nacl + '\n' + readFileSync('runtime/update-engine.js', 'utf8') + '\n' +
+const loader = nacl + '\n' + guard + '\n' + readFileSync('runtime/update-engine.js', 'utf8') + '\n' +
   // A function: a string replacement would expand $& or $' inside the core.
   glue.replace('__EMBEDDED_RELEASE__', () => JSON.stringify({ meta, code: core, feedUrl, publicKey, allowedFeeds }));
 writeFileSync('hook.js', loader);

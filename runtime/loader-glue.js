@@ -1,5 +1,9 @@
 // Installed once as lib/arm64-v8a/libhook.js.so. The loader itself is stable.
 (() => {
+  // A second gadget copy in this process must not count the trial launch
+  // again or evaluate a second core (runtime/process-guard.js, put before this
+  // file by tools/build-hook.mjs).
+  if (teslRebornSecondCopy("TESL_REBORN_LOADER", "loader")) return;
   const embedded = __EMBEDDED_RELEASE__;
   const packageName = "com.bethsoft.theelderscrollslegends";
   const libc = Process.getModuleByName("libc.so");

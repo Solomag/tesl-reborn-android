@@ -11,6 +11,19 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.329
+
+- On some phones (seen on a Xiaomi with Android 14) the patch could load into
+  the game **twice**. The two copies got in each other's way, the patch never
+  started, the game showed a connection error (FailedConfigFetch) and later
+  deleted its **language pack**, so the launcher asked to download it again.
+  A second copy now stops before doing anything and writes where it came from
+  to the diagnostic report.
+- **Builder**: APKs it builds now (optional *APK only*, the APK level stays 4)
+  have the same check in their loader, so a second copy no longer counts as a
+  failed start of a new patch. Their diagnostic reports also include the
+  system loader's warnings.
+
 ## v4.328 — Stable
 
 - **Sign-in by device** works again. The game used to pose as the Windows

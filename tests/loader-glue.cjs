@@ -15,7 +15,7 @@ for (const readOnly of [false,true]) {
   tell(){return this.pos;} readText(){return disk.get(this.path);} write(x){disk.set(this.path,x);} flush(){} close(){}
  },Script:{evaluate:(name,source)=>{calls.push(name);return vm.runInContext(source,c);}}};
  vm.createContext(c);
- vm.runInContext(engine+'\n'+glue.replace('__EMBEDDED_RELEASE__',JSON.stringify(embedded)),c);
+ vm.runInContext(fs.readFileSync('runtime/process-guard.js','utf8')+'\n'+engine+'\n'+glue.replace('__EMBEDDED_RELEASE__',JSON.stringify(embedded)),c);
  assert(c.testLoaded);assert.equal(calls.length,1);
  if(!readOnly)assert(disk.has('/storage/emulated/0/Android/data/com.bethsoft.theelderscrollslegends/files/tesl-reborn-update-status.json'));
 }

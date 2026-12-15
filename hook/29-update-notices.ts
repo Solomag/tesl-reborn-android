@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "Sign-in by device works again: the game sends its own Android data instead of posing as the Windows client, so it no longer needs your saved password on every start. The first start after this update still signs in with the password once.",
-    ru: "Вход по устройству снова работает: игра отправляет свои данные Android, а не выдаёт себя за Windows-клиент, и больше не входит по сохранённому паролю при каждом запуске. Первый запуск после обновления ещё один раз войдёт по паролю.",
-    de: "Die Anmeldung per Gerät funktioniert wieder: Das Spiel sendet seine eigenen Android-Daten statt sich als Windows-Client auszugeben und braucht nicht mehr bei jedem Start das gespeicherte Passwort. Der erste Start nach diesem Update meldet sich noch einmal mit dem Passwort an.",
-    es: "El inicio de sesión por dispositivo vuelve a funcionar: el juego envía sus propios datos de Android en lugar de hacerse pasar por el cliente de Windows, así que ya no usa tu contraseña guardada en cada inicio. El primer inicio tras esta actualización aún entrará una vez con la contraseña.",
-    fr: "La connexion par appareil fonctionne à nouveau : le jeu envoie ses propres données Android au lieu de se faire passer pour le client Windows, et n'utilise plus ton mot de passe enregistré à chaque lancement. Le premier lancement après cette mise à jour se connecte encore une fois avec le mot de passe.",
-    it: "L'accesso tramite dispositivo funziona di nuovo: il gioco invia i propri dati Android invece di fingersi il client Windows, quindi non usa più la password salvata a ogni avvio. Il primo avvio dopo questo aggiornamento entra ancora una volta con la password.",
-    pl: "Logowanie urządzeniem znowu działa: gra wysyła własne dane Androida zamiast udawać klienta Windows, więc nie loguje się już zapisanym hasłem przy każdym uruchomieniu. Pierwsze uruchomienie po tej aktualizacji jeszcze raz zaloguje się hasłem.",
-    pt: "O login pelo dispositivo voltou a funcionar: o jogo envia os próprios dados do Android em vez de se passar pelo cliente do Windows, então não usa mais a sua senha salva a cada início. O primeiro início após esta atualização ainda entra uma vez com a senha.",
-    tr: "Cihazla giriş yeniden çalışıyor: oyun Windows istemcisi gibi davranmak yerine kendi Android verilerini gönderiyor, bu yüzden artık her açılışta kayıtlı şifreni kullanmıyor. Bu güncellemeden sonraki ilk açılış bir kez daha şifreyle giriş yapar.",
-    zh: "设备登录重新可用：游戏发送自己的 Android 数据，不再伪装成 Windows 客户端，因此不再每次启动都用已保存的密码登录。更新后的第一次启动仍会用密码登录一次。"
+    en: "On some phones (Xiaomi) the patch could load twice and never start: the game then showed a connection error and later lost its language pack. A second copy of the patch now steps aside.",
+    ru: "На некоторых телефонах (Xiaomi) патч мог загрузиться дважды и не запуститься: игра показывала ошибку соединения, а потом теряла языковой пакет. Теперь вторая копия патча не мешает первой.",
+    de: "Auf manchen Handys (Xiaomi) konnte der Patch doppelt geladen werden und startete nicht: Das Spiel zeigte einen Verbindungsfehler und verlor später sein Sprachpaket. Eine zweite Kopie des Patches tritt jetzt zurück.",
+    es: "En algunos teléfonos (Xiaomi) el parche podía cargarse dos veces y no arrancar: el juego mostraba un error de conexión y luego perdía su paquete de idioma. Ahora una segunda copia del parche se aparta.",
+    fr: "Sur certains téléphones (Xiaomi), le patch pouvait se charger deux fois et ne jamais démarrer : le jeu affichait une erreur de connexion puis perdait son pack de langue. Une deuxième copie du patch s'efface désormais.",
+    it: "Su alcuni telefoni (Xiaomi) la patch poteva caricarsi due volte e non partire: il gioco mostrava un errore di connessione e poi perdeva il pacchetto lingua. Ora una seconda copia della patch si fa da parte.",
+    pl: "Na niektórych telefonach (Xiaomi) łatka mogła wczytać się dwa razy i się nie uruchomić: gra pokazywała błąd połączenia, a potem traciła pakiet językowy. Teraz druga kopia łatki ustępuje pierwszej.",
+    pt: "Em alguns celulares (Xiaomi) o patch podia carregar duas vezes e não iniciar: o jogo mostrava um erro de conexão e depois perdia o pacote de idioma. Agora uma segunda cópia do patch fica de lado.",
+    tr: "Bazı telefonlarda (Xiaomi) yama iki kez yüklenip hiç başlamayabiliyordu: oyun bağlantı hatası gösteriyor, sonra dil paketini kaybediyordu. Artık yamanın ikinci kopyası devre dışı kalıyor.",
+    zh: "在部分手机（小米）上，补丁可能被加载两次而无法启动：游戏会显示连接错误，之后还会丢失语言包。现在补丁的第二个副本会自动让开。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

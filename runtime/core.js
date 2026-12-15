@@ -1,4 +1,89 @@
 // TESL-REBORN-ANDROID-CORE v1
+// One copy per process (reports 148-150). On some phones (a Xiaomi on HyperOS)
+// the gadget, with this loader and core, loads into the game process a second
+// time. Both copies then hook the same functions, il2cpp never attaches and the
+// game runs unpatched. The first copy marks the process in its environment
+// (libc setenv, shared by every copy); a later copy in the same process logs
+// where it was loaded from and returns true, so its caller stops before it
+// changes anything. The pid keeps a mark inherited by a child process from
+// counting. Any failure here lets the copy run, as before this guard.
+function teslRebornSecondCopy(variable, what) {
+  try {
+    if (globalThis.__teslRebornGuarded && globalThis.__teslRebornGuarded[variable]) return false;
+    const libc = Process.getModuleByName('libc.so');
+    const getenv = new NativeFunction(libc.getExportByName('getenv'), 'pointer', ['pointer']);
+    const setenv = new NativeFunction(libc.getExportByName('setenv'), 'int', ['pointer', 'pointer', 'int']);
+    let write = null;
+    try {
+      write = new NativeFunction(Process.getModuleByName('liblog.so').getExportByName('__android_log_write'),
+        'int', ['int', 'pointer', 'pointer']);
+    } catch (_) {}
+    const tag = Memory.allocUtf8String('tesl-hook');
+    const log = (priority, text) => {
+      console.log(`[tesl-hook] ${text}`);
+      try { if (write) write(priority, tag, Memory.allocUtf8String(text.slice(0, 900))); } catch (_) {}
+    };
+    // Frida leaves its own gadget out of enumerateModules, so the loads come
+    // from /proc/self/maps: the mapping at file offset 0 starts each one (the
+    // same file loaded twice shows twice).
+    const modules = priority => {
+      const seen = new Set();
+      const report = (name, base, path) => {
+        const key = String(base).replace(/^0x0*/, '');
+        if (seen.has(key)) return;
+        seen.add(key);
+        log(priority, `${what}: module ${name} at ${base} ${path}`);
+      };
+      try {
+        const open = new NativeFunction(libc.getExportByName('open'), 'int', ['pointer', 'int']);
+        const read = new NativeFunction(libc.getExportByName('read'), 'long', ['int', 'pointer', 'ulong']);
+        const close = new NativeFunction(libc.getExportByName('close'), 'int', ['int']);
+        const fd = open(Memory.allocUtf8String('/proc/self/maps'), 0);
+        if (fd >= 0) {
+          const size = 65536, buffer = Memory.alloc(size);
+          let rest = '';
+          try {
+            for (let n; (n = Number(read(fd, buffer, size))) > 0;) {
+              // Bytes, not UTF-8: maps may hold any byte, and a chunk may end
+              // inside a character. Paths that matter here are ASCII.
+              const bytes = new Uint8Array(buffer.readByteArray(n));
+              let text = '';
+              for (let i = 0; i < bytes.length; i += 4096)
+                text += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
+              const lines = (rest + text).split('\n');
+              rest = lines.pop();
+              for (const line of lines) {
+                const found = /^([0-9a-f]+)-\S+\s+\S+\s+0+\s+\S+\s+\S+\s+(\/\S*(libgadget|libmain|libhook)\S*)$/.exec(line);
+                if (found) report(found[2].slice(found[2].lastIndexOf('/') + 1), `0x${found[1]}`, found[2]);
+              }
+            }
+          } finally { close(fd); }
+        }
+      } catch (error) { log(priority, `${what}: maps unavailable: ${error}`); }
+      try {
+        for (const m of Process.enumerateModules())
+          if (/libgadget|libmain|libhook/.test(m.name)) report(m.name, m.base, m.path);
+      } catch (error) { log(priority, `${what}: modules unavailable: ${error}`); }
+    };
+    const pid = String(Process.id);
+    const name = Memory.allocUtf8String(variable);
+    const found = getenv(name);
+    if (!found.isNull() && found.readUtf8String() === pid) {
+      log(5, `${what}: second copy in process ${pid}; not loading it`);
+      modules(5);
+      return true;
+    }
+    setenv(name, Memory.allocUtf8String(pid), 1);
+    // A core this same copy evaluates again (none does today) is not a second copy.
+    (globalThis.__teslRebornGuarded = globalThis.__teslRebornGuarded || {})[variable] = true;
+    log(4, `${what}: first copy in process ${pid}`);
+    modules(4);
+  } catch (error) {
+    try { console.log(`[tesl-hook] ${what}: process guard failed: ${error}`); } catch (_) {}
+  }
+  return false;
+}
+if (teslRebornSecondCopy('TESL_REBORN_CORE', 'core')) return;
 // Private, bounded diagnostics. No IL2CPP or Android UI is needed to write.
 function createPortLog(io, redact) {
   const limit = 128 * 1024;
@@ -13163,16 +13248,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "Sign-in by device works again: the game sends its own Android data instead of posing as the Windows client, so it no longer needs your saved password on every start. The first start after this update still signs in with the password once.",
-    ru: "\u0412\u0445\u043E\u0434 \u043F\u043E \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0443 \u0441\u043D\u043E\u0432\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442: \u0438\u0433\u0440\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0442 \u0441\u0432\u043E\u0438 \u0434\u0430\u043D\u043D\u044B\u0435 Android, \u0430 \u043D\u0435 \u0432\u044B\u0434\u0430\u0451\u0442 \u0441\u0435\u0431\u044F \u0437\u0430 Windows-\u043A\u043B\u0438\u0435\u043D\u0442, \u0438 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0432\u0445\u043E\u0434\u0438\u0442 \u043F\u043E \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u043E\u043C\u0443 \u043F\u0430\u0440\u043E\u043B\u044E \u043F\u0440\u0438 \u043A\u0430\u0436\u0434\u043E\u043C \u0437\u0430\u043F\u0443\u0441\u043A\u0435. \u041F\u0435\u0440\u0432\u044B\u0439 \u0437\u0430\u043F\u0443\u0441\u043A \u043F\u043E\u0441\u043B\u0435 \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F \u0435\u0449\u0451 \u043E\u0434\u0438\u043D \u0440\u0430\u0437 \u0432\u043E\u0439\u0434\u0451\u0442 \u043F\u043E \u043F\u0430\u0440\u043E\u043B\u044E.",
-    de: "Die Anmeldung per Ger\xE4t funktioniert wieder: Das Spiel sendet seine eigenen Android-Daten statt sich als Windows-Client auszugeben und braucht nicht mehr bei jedem Start das gespeicherte Passwort. Der erste Start nach diesem Update meldet sich noch einmal mit dem Passwort an.",
-    es: "El inicio de sesi\xF3n por dispositivo vuelve a funcionar: el juego env\xEDa sus propios datos de Android en lugar de hacerse pasar por el cliente de Windows, as\xED que ya no usa tu contrase\xF1a guardada en cada inicio. El primer inicio tras esta actualizaci\xF3n a\xFAn entrar\xE1 una vez con la contrase\xF1a.",
-    fr: "La connexion par appareil fonctionne \xE0 nouveau : le jeu envoie ses propres donn\xE9es Android au lieu de se faire passer pour le client Windows, et n'utilise plus ton mot de passe enregistr\xE9 \xE0 chaque lancement. Le premier lancement apr\xE8s cette mise \xE0 jour se connecte encore une fois avec le mot de passe.",
-    it: "L'accesso tramite dispositivo funziona di nuovo: il gioco invia i propri dati Android invece di fingersi il client Windows, quindi non usa pi\xF9 la password salvata a ogni avvio. Il primo avvio dopo questo aggiornamento entra ancora una volta con la password.",
-    pl: "Logowanie urz\u0105dzeniem znowu dzia\u0142a: gra wysy\u0142a w\u0142asne dane Androida zamiast udawa\u0107 klienta Windows, wi\u0119c nie loguje si\u0119 ju\u017C zapisanym has\u0142em przy ka\u017Cdym uruchomieniu. Pierwsze uruchomienie po tej aktualizacji jeszcze raz zaloguje si\u0119 has\u0142em.",
-    pt: "O login pelo dispositivo voltou a funcionar: o jogo envia os pr\xF3prios dados do Android em vez de se passar pelo cliente do Windows, ent\xE3o n\xE3o usa mais a sua senha salva a cada in\xEDcio. O primeiro in\xEDcio ap\xF3s esta atualiza\xE7\xE3o ainda entra uma vez com a senha.",
-    tr: "Cihazla giri\u015F yeniden \xE7al\u0131\u015F\u0131yor: oyun Windows istemcisi gibi davranmak yerine kendi Android verilerini g\xF6nderiyor, bu y\xFCzden art\u0131k her a\xE7\u0131l\u0131\u015Fta kay\u0131tl\u0131 \u015Fifreni kullanm\u0131yor. Bu g\xFCncellemeden sonraki ilk a\xE7\u0131l\u0131\u015F bir kez daha \u015Fifreyle giri\u015F yapar.",
-    zh: "\u8BBE\u5907\u767B\u5F55\u91CD\u65B0\u53EF\u7528\uFF1A\u6E38\u620F\u53D1\u9001\u81EA\u5DF1\u7684 Android \u6570\u636E\uFF0C\u4E0D\u518D\u4F2A\u88C5\u6210 Windows \u5BA2\u6237\u7AEF\uFF0C\u56E0\u6B64\u4E0D\u518D\u6BCF\u6B21\u542F\u52A8\u90FD\u7528\u5DF2\u4FDD\u5B58\u7684\u5BC6\u7801\u767B\u5F55\u3002\u66F4\u65B0\u540E\u7684\u7B2C\u4E00\u6B21\u542F\u52A8\u4ECD\u4F1A\u7528\u5BC6\u7801\u767B\u5F55\u4E00\u6B21\u3002"
+    en: "On some phones (Xiaomi) the patch could load twice and never start: the game then showed a connection error and later lost its language pack. A second copy of the patch now steps aside.",
+    ru: "\u041D\u0430 \u043D\u0435\u043A\u043E\u0442\u043E\u0440\u044B\u0445 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0430\u0445 (Xiaomi) \u043F\u0430\u0442\u0447 \u043C\u043E\u0433 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C\u0441\u044F \u0434\u0432\u0430\u0436\u0434\u044B \u0438 \u043D\u0435 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C\u0441\u044F: \u0438\u0433\u0440\u0430 \u043F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u043B\u0430 \u043E\u0448\u0438\u0431\u043A\u0443 \u0441\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u044F, \u0430 \u043F\u043E\u0442\u043E\u043C \u0442\u0435\u0440\u044F\u043B\u0430 \u044F\u0437\u044B\u043A\u043E\u0432\u043E\u0439 \u043F\u0430\u043A\u0435\u0442. \u0422\u0435\u043F\u0435\u0440\u044C \u0432\u0442\u043E\u0440\u0430\u044F \u043A\u043E\u043F\u0438\u044F \u043F\u0430\u0442\u0447\u0430 \u043D\u0435 \u043C\u0435\u0448\u0430\u0435\u0442 \u043F\u0435\u0440\u0432\u043E\u0439.",
+    de: "Auf manchen Handys (Xiaomi) konnte der Patch doppelt geladen werden und startete nicht: Das Spiel zeigte einen Verbindungsfehler und verlor sp\xE4ter sein Sprachpaket. Eine zweite Kopie des Patches tritt jetzt zur\xFCck.",
+    es: "En algunos tel\xE9fonos (Xiaomi) el parche pod\xEDa cargarse dos veces y no arrancar: el juego mostraba un error de conexi\xF3n y luego perd\xEDa su paquete de idioma. Ahora una segunda copia del parche se aparta.",
+    fr: "Sur certains t\xE9l\xE9phones (Xiaomi), le patch pouvait se charger deux fois et ne jamais d\xE9marrer : le jeu affichait une erreur de connexion puis perdait son pack de langue. Une deuxi\xE8me copie du patch s'efface d\xE9sormais.",
+    it: "Su alcuni telefoni (Xiaomi) la patch poteva caricarsi due volte e non partire: il gioco mostrava un errore di connessione e poi perdeva il pacchetto lingua. Ora una seconda copia della patch si fa da parte.",
+    pl: "Na niekt\xF3rych telefonach (Xiaomi) \u0142atka mog\u0142a wczyta\u0107 si\u0119 dwa razy i si\u0119 nie uruchomi\u0107: gra pokazywa\u0142a b\u0142\u0105d po\u0142\u0105czenia, a potem traci\u0142a pakiet j\u0119zykowy. Teraz druga kopia \u0142atki ust\u0119puje pierwszej.",
+    pt: "Em alguns celulares (Xiaomi) o patch podia carregar duas vezes e n\xE3o iniciar: o jogo mostrava um erro de conex\xE3o e depois perdia o pacote de idioma. Agora uma segunda c\xF3pia do patch fica de lado.",
+    tr: "Baz\u0131 telefonlarda (Xiaomi) yama iki kez y\xFCklenip hi\xE7 ba\u015Flamayabiliyordu: oyun ba\u011Flant\u0131 hatas\u0131 g\xF6steriyor, sonra dil paketini kaybediyordu. Art\u0131k yaman\u0131n ikinci kopyas\u0131 devre d\u0131\u015F\u0131 kal\u0131yor.",
+    zh: "\u5728\u90E8\u5206\u624B\u673A\uFF08\u5C0F\u7C73\uFF09\u4E0A\uFF0C\u8865\u4E01\u53EF\u80FD\u88AB\u52A0\u8F7D\u4E24\u6B21\u800C\u65E0\u6CD5\u542F\u52A8\uFF1A\u6E38\u620F\u4F1A\u663E\u793A\u8FDE\u63A5\u9519\u8BEF\uFF0C\u4E4B\u540E\u8FD8\u4F1A\u4E22\u5931\u8BED\u8A00\u5305\u3002\u73B0\u5728\u8865\u4E01\u7684\u7B2C\u4E8C\u4E2A\u526F\u672C\u4F1A\u81EA\u52A8\u8BA9\u5F00\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

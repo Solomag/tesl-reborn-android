@@ -4,7 +4,8 @@ const meta = JSON.parse(fs.readFileSync('runtime/manifest.json', 'utf8'));
 assert.equal(Buffer.byteLength(code), meta.bytes);
 assert.equal(crypto.createHash('sha256').update(code).digest('hex'), meta.sha256);
 assert(code.startsWith('// TESL-REBORN-ANDROID-CORE v1\n'));
-new vm.Script(code);
+// The loader evaluates the core inside a function (its guard may return).
+new vm.Script(`(function(){\n${code}\n})();`);
 new vm.Script(fs.readFileSync('hook.js', 'utf8'));
 // Verify the actual generated loader, not just the templates, embeds this core.
 const loader = fs.readFileSync('hook.js', 'utf8');
