@@ -11,7 +11,7 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
-## v4.333
+## v4.333 — Stable
 
 - Removes the diagnostic of 331/332: it found why the game's libraries load
   twice on some Xiaomi phones (the system loads the game's main library a
@@ -32,7 +32,7 @@ goes up when a new APK is needed), the second the patch. A Builder is
   report what loads them the second time (the Java call stack of each
   load), so the cause can be found. Nothing else changes.
 
-## v4.330 — Stable
+## v4.330
 
 - On the Xiaomi phone where 329 still did not help, the game loads its own
   libraries into memory **twice**, and the patch never noticed the game
