@@ -1,4 +1,228 @@
 // TESL-REBORN-ANDROID-CORE v1
+// One copy per process (reports 148-150). On some phones (a Xiaomi on HyperOS)
+// the gadget, with this loader and core, loads into the game process a second
+// time. Both copies then hook the same functions, il2cpp never attaches and the
+// game runs unpatched. The first copy marks the process in its environment
+// (libc setenv, shared by every copy); a later copy in the same process logs
+// where it was loaded from and returns true, so its caller stops before it
+// changes anything. The pid keeps a mark inherited by a child process from
+// counting. Any failure here lets the copy run, as before this guard.
+
+// Every load of a library: the mapping at file offset 0 starts each one (the
+// same file loaded twice shows twice). Frida leaves its own gadget out of
+// enumerateModules, and on the phone of reports 148-152 its module list may
+// miss loads, so this reads /proc/self/maps itself. pattern matches the path.
+// Throws when maps cannot be read.
+function teslRebornLoads(pattern) {
+  const libc = Process.getModuleByName('libc.so');
+  const open = new NativeFunction(libc.getExportByName('open'), 'int', ['pointer', 'int']);
+  const read = new NativeFunction(libc.getExportByName('read'), 'long', ['int', 'pointer', 'ulong']);
+  const close = new NativeFunction(libc.getExportByName('close'), 'int', ['int']);
+  const fd = open(Memory.allocUtf8String('/proc/self/maps'), 0);
+  if (fd < 0) throw Error('cannot open /proc/self/maps');
+  const loads = [];
+  const size = 65536, buffer = Memory.alloc(size);
+  let rest = '';
+  try {
+    for (let n; (n = Number(read(fd, buffer, size))) > 0;) {
+      // Bytes, not UTF-8: maps may hold any byte, and a chunk may end
+      // inside a character. Paths that matter here are ASCII.
+      const bytes = new Uint8Array(buffer.readByteArray(n));
+      let text = '';
+      for (let i = 0; i < bytes.length; i += 4096)
+        text += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
+      const lines = (rest + text).split('\n');
+      rest = lines.pop();
+      for (const line of lines) {
+        const found = /^([0-9a-f]+)-\S+\s+\S+\s+0+\s+\S+\s+\S+\s+(\/\S+)$/.exec(line);
+        if (found && pattern.test(found[2]))
+          loads.push({ name: found[2].slice(found[2].lastIndexOf('/') + 1), base: `0x${found[1]}`, path: found[2] });
+      }
+    }
+  } finally { close(fd); }
+  return loads;
+}
+
+let teslRebornLogWrite;
+function teslRebornLog(priority, text) {
+  try { console.log(`[tesl-hook] ${text}`); } catch (_) {}
+  try {
+    if (teslRebornLogWrite === undefined) {
+      teslRebornLogWrite = null;
+      teslRebornLogWrite = new NativeFunction(Process.getModuleByName('liblog.so').getExportByName('__android_log_write'),
+        'int', ['int', 'pointer', 'pointer']);
+    }
+    if (teslRebornLogWrite)
+      teslRebornLogWrite(priority, Memory.allocUtf8String('tesl-hook'), Memory.allocUtf8String(String(text).slice(0, 900)));
+  } catch (_) {}
+}
+
+function teslRebornSecondCopy(variable, what) {
+  try {
+    if (globalThis.__teslRebornGuarded && globalThis.__teslRebornGuarded[variable]) return false;
+    const libc = Process.getModuleByName('libc.so');
+    const getenv = new NativeFunction(libc.getExportByName('getenv'), 'pointer', ['pointer']);
+    const setenv = new NativeFunction(libc.getExportByName('setenv'), 'int', ['pointer', 'pointer', 'int']);
+    const log = teslRebornLog;
+    const modules = priority => {
+      const seen = new Set();
+      const report = (name, base, path) => {
+        const key = String(base).replace(/^0x0*/, '');
+        if (seen.has(key)) return;
+        seen.add(key);
+        log(priority, `${what}: module ${name} at ${base} ${path}`);
+      };
+      try {
+        for (const load of teslRebornLoads(/libgadget|libmain|libhook/)) report(load.name, load.base, load.path);
+      } catch (error) { log(priority, `${what}: maps unavailable: ${error}`); }
+      try {
+        for (const m of Process.enumerateModules())
+          if (/libgadget|libmain|libhook/.test(m.name)) report(m.name, m.base, m.path);
+      } catch (error) { log(priority, `${what}: modules unavailable: ${error}`); }
+    };
+    const pid = String(Process.id);
+    const name = Memory.allocUtf8String(variable);
+    const found = getenv(name);
+    if (!found.isNull() && found.readUtf8String() === pid) {
+      log(5, `${what}: second copy in process ${pid}; not loading it`);
+      modules(5);
+      return true;
+    }
+    setenv(name, Memory.allocUtf8String(pid), 1);
+    // A core this same copy evaluates again (none does today) is not a second copy.
+    (globalThis.__teslRebornGuarded = globalThis.__teslRebornGuarded || {})[variable] = true;
+    log(4, `${what}: first copy in process ${pid}`);
+    modules(4);
+  } catch (error) {
+    try { console.log(`[tesl-hook] ${what}: process guard failed: ${error}`); } catch (_) {}
+  }
+  return false;
+}
+if (teslRebornSecondCopy('TESL_REBORN_CORE', 'core')) return;
+// Who loads the game's libraries (report 153). On a Xiaomi (HyperOS) the game
+// process loads libmain.so, and with it our gadget and libil2cpp.so, a second
+// time. The game's Java loads "main" in one place only, the static initializer
+// of com.unity3d.player.UnityPlayer, so a second load means a second class
+// loader of the app in the game process; our own Java runs in :resources. This
+// logs the Java stack (and native callers) of each such load, so a report
+// shows what created it: the core's own first load right away (this code runs
+// on the main thread, inside that load), then every dlopen of libmain,
+// libunity or libil2cpp for a minute, at most a few times. Diagnostics only:
+// any failure is logged and nothing else changes.
+(function () {
+  const WATCH = /(^|\/)(libmain|libunity|libil2cpp)\.so$/;
+  // libmain, the load this is for, has its own budget: the other libraries
+  // load first and must not use it up.
+  const MAX_TRACES = { libmain: 4, other: 6 }, WATCH_MS = 60000, ENTRY = 900;
+  const used = { libmain: 0, other: 0 };
+  let traces = 0, busy = false;
+
+  // Long text in several logcat lines: one entry keeps 900 characters, head included.
+  const say = (priority, head, text) => {
+    const CHUNK = Math.max(200, ENTRY - head.length - 12);
+    const parts = [];
+    let part = '';
+    for (const line of String(text).split('\n')) {
+      const piece = line.replace(/\s+$/, '').slice(0, CHUNK);
+      if (!piece) continue;
+      if (part && part.length + piece.length + 3 > CHUNK) { parts.push(part); part = ''; }
+      part += (part ? ' | ' : '') + piece.trim();
+    }
+    if (part) parts.push(part);
+    if (!parts.length) parts.push('(empty)');
+    parts.forEach((p, i) => teslRebornLog(priority, `${head} [${i + 1}/${parts.length}] ${p}`));
+  };
+
+  // The current thread's Java stack through JNI: Log.getStackTraceString(new Throwable()).
+  const javaStack = () => {
+    const word = Process.pointerSize;
+    const art = Process.getModuleByName('libart.so');
+    const createdVMs = new NativeFunction(art.getExportByName('JNI_GetCreatedJavaVMs'), 'int', ['pointer', 'int', 'pointer']);
+    const vmOut = Memory.alloc(word), count = Memory.alloc(4);
+    if (createdVMs(vmOut, 1, count) !== 0 || count.readS32() < 1) return 'no Java VM';
+    const vm = vmOut.readPointer();
+    const getEnv = new NativeFunction(vm.readPointer().add(6 * word).readPointer(), 'int', ['pointer', 'pointer', 'int']);
+    const envOut = Memory.alloc(word);
+    if (getEnv(vm, envOut, 0x10006) !== 0) return 'thread not attached to Java';
+    const env = envOut.readPointer();
+    const jni = (index, result, args) =>
+      new NativeFunction(env.readPointer().add(index * word).readPointer(), result, ['pointer'].concat(args));
+    const pushFrame = jni(19, 'int', ['int']), popFrame = jni(20, 'pointer', ['pointer']);
+    const findClass = jni(6, 'pointer', ['pointer']);
+    const getMethod = jni(33, 'pointer', ['pointer', 'pointer', 'pointer']);
+    const newObject = jni(30, 'pointer', ['pointer', 'pointer', 'pointer']);
+    const getStaticMethod = jni(113, 'pointer', ['pointer', 'pointer', 'pointer']);
+    const callStaticObject = jni(116, 'pointer', ['pointer', 'pointer', 'pointer']);
+    const exceptionCheck = jni(228, 'uint8', []), exceptionClear = jni(17, 'void', []);
+    const utfChars = jni(169, 'pointer', ['pointer', 'pointer']), releaseUtf = jni(170, 'void', ['pointer', 'pointer']);
+    const text = Memory.allocUtf8String;
+    if (pushFrame(env, 16) !== 0) return 'no JNI local frame';
+    try {
+      const checked = (what, value) => {
+        if (exceptionCheck(env)) { exceptionClear(env); throw Error(`${what} threw`); }
+        if (value !== undefined && value.isNull()) throw Error(`${what} returned null`);
+        return value;
+      };
+      const throwableClass = checked('FindClass Throwable', findClass(env, text('java/lang/Throwable')));
+      const init = checked('Throwable()', getMethod(env, throwableClass, text('<init>'), text('()V')));
+      const throwable = checked('new Throwable', newObject(env, throwableClass, init, NULL));
+      const logClass = checked('FindClass Log', findClass(env, text('android/util/Log')));
+      const method = checked('getStackTraceString', getStaticMethod(env, logClass, text('getStackTraceString'),
+        text('(Ljava/lang/Throwable;)Ljava/lang/String;')));
+      const args = Memory.alloc(word);
+      args.writePointer(throwable);
+      const stack = checked('getStackTraceString()', callStaticObject(env, logClass, method, args));
+      const chars = checked('GetStringUTFChars', utfChars(env, stack, NULL));
+      try { return chars.readUtf8String(); } finally { releaseUtf(env, stack, chars); }
+    } finally { popFrame(env, NULL); }
+  };
+
+  const nativeCallers = context => {
+    try {
+      // Without a context: the current stack, which starts in the JS engine.
+      const frames = context ? Thread.backtrace(context, Backtracer.ACCURATE).slice(0, 16) : Thread.backtrace().slice(0, 40);
+      return frames.map(address => {
+        const m = Process.findModuleByAddress(address);
+        return m ? `${m.name}@${m.base}+${address.sub(m.base)}` : `${address}`;
+      }).join(' ');
+    } catch (error) { return `unavailable: ${error}`; }
+  };
+
+  const trace = (priority, kind, what, context) => {
+    if (busy || used[kind] >= MAX_TRACES[kind]) return;
+    busy = true;
+    used[kind]++;
+    traces++;
+    try {
+      let stack;
+      try { stack = javaStack(); } catch (error) { stack = `Java stack unavailable: ${error}`; }
+      say(priority, `load trace ${traces}: ${what}; Java:`, stack);
+      say(priority, `load trace ${traces}: native:`, nativeCallers(context));
+    } catch (_) {} finally { busy = false; }
+  };
+
+  try { trace(4, 'libmain', `core loaded in process ${Process.id}`, undefined); } catch (_) {}
+
+  try {
+    const libdl = Process.getModuleByName('libdl.so');
+    const hooks = [];
+    for (const name of ['android_dlopen_ext', 'dlopen']) {
+      hooks.push(Interceptor.attach(libdl.getExportByName(name), {
+        onEnter(args) {
+          try {
+            if (busy || args[0].isNull()) return;
+            const path = args[0].readCString();
+            const found = path && WATCH.exec(path);
+            if (found) trace(5, found[2] === 'libmain' ? 'libmain' : 'other',
+              `${name}(${path}) on thread ${Process.getCurrentThreadId()}`, this.context);
+          } catch (_) {}
+        },
+      }));
+    }
+    setTimeout(() => { for (const hook of hooks) try { hook.detach(); } catch (_) {} }, WATCH_MS);
+  } catch (error) { teslRebornLog(5, `load trace: cannot watch dlopen: ${error}`); }
+})();
+
 // Private, bounded diagnostics. No IL2CPP or Android UI is needed to write.
 function createPortLog(io, redact) {
   const limit = 128 * 1024;
@@ -3513,6 +3737,132 @@ var Il2Cpp2;
 })(Il2Cpp2 || (Il2Cpp2 = {}));
 globalThis.Il2Cpp = Il2Cpp2;
 
+
+// Finding libil2cpp without relying on Frida's module observer (report 152).
+// On a Xiaomi (HyperOS) the game's libraries, with the gadget, load into the
+// process twice. With the second core stopped by the process guard, the first
+// still never saw il2cpp start: frida-il2cpp-bridge waits for libil2cpp.so
+// through Process.attachModuleObserver and hooks il2cpp_init of the first one
+// it is told about. Either the observer stays silent there, or libil2cpp is
+// loaded twice and the game runs on the other copy. This replaces the bridge's
+// initialize: the observer still answers first where it works; besides it,
+// /proc/self/maps is read every 100 ms for every libil2cpp.so load. Each one
+// gets its il2cpp_init hooked, and il2cpp_get_corlib is polled on each in case
+// init ran before the hook. The copy that starts becomes Il2Cpp.module.
+(function () {
+  const bridge = globalThis.Il2Cpp;
+  if (!bridge || typeof bridge.initialize !== 'function') return;
+  const NAME = 'libil2cpp.so';
+  const POLL_MS = 100;
+  let chosen = null;
+
+  const describeLoads = () => {
+    try {
+      const loads = teslRebornLoads(/\/(libil2cpp|libunity|libmain)\.so$/);
+      return loads.map(load => `${load.name}@${load.base}`).join(' ') || 'none in maps';
+    } catch (error) { return `maps unavailable: ${error}`; }
+  };
+
+  const moduleAt = base => {
+    try {
+      const found = Process.findModuleByAddress(base);
+      if (found && found.base.equals(base)) return found;
+    } catch (_) {}
+    try {
+      for (const found of Process.enumerateModules()) if (found.base.equals(base)) return found;
+    } catch (_) {}
+    return null;
+  };
+
+  bridge.initialize = function (blocking = false) {
+    if (chosen && !chosen.corlib().isNull()) return Promise.resolve(false);
+    return new Promise(resolve => {
+      const started = Date.now();
+      const candidates = new Map();
+      let settled = false, observer = null, timer = null, warned = false, scans = 0, failures = 0;
+
+      const finish = (candidate, how, value) => {
+        if (settled) return;
+        settled = true;
+        clearInterval(timer);
+        try { if (observer) observer.detach(); } catch (_) {}
+        for (const other of candidates.values()) try { if (other.hook) other.hook.detach(); } catch (_) {}
+        chosen = candidate;
+        Reflect.defineProperty(bridge, 'module', { value: candidate.module });
+        const extra = candidates.size > 1 || how !== 'il2cpp_init' ? 4 : 3;
+        teslRebornLog(extra, `il2cpp: ${how} in ${candidate.module.path} at ${candidate.base} after ${Date.now() - started} ms; ` +
+          `candidates: ${[...candidates.values()].map(c => `${c.base} (${c.sources.join('+')}${c.hook ? ', init hooked' : ''})`).join(', ')}; loads: ${describeLoads()}`);
+        resolve(value);
+      };
+
+      const prepare = candidate => {
+        if (candidate.module || settled) return;
+        candidate.module = candidate.given || moduleAt(candidate.base);
+        if (!candidate.module) return; // Frida does not know it yet: retried on the next scan.
+        try {
+          const corlib = new NativeFunction(candidate.module.getExportByName('il2cpp_get_corlib'), 'pointer', []);
+          candidate.corlib = corlib;
+          if (!corlib().isNull()) { finish(candidate, 'already started', false); return; }
+          candidate.hook = Interceptor.attach(candidate.module.getExportByName('il2cpp_init'), {
+            onEnter() { candidate.entered = true; },
+            onLeave() {
+              if (blocking) finish(candidate, 'il2cpp_init', true);
+              else setImmediate(() => finish(candidate, 'il2cpp_init', false));
+            }
+          });
+        } catch (error) {
+          if (failures++ < 3) teslRebornLog(5, `il2cpp: cannot watch ${candidate.base}: ${error}`);
+        }
+      };
+
+      const add = (base, given, source) => {
+        if (settled) return;
+        const key = base.toString();
+        let candidate = candidates.get(key);
+        if (!candidate) candidates.set(key, candidate = { base, given, module: null, corlib: null, hook: null, sources: [], entered: false, setSince: 0 });
+        if (!candidate.sources.includes(source)) candidate.sources.push(source);
+        if (given && !candidate.given) candidate.given = given;
+        prepare(candidate);
+      };
+
+      const scan = () => {
+        if (settled) return;
+        scans++;
+        // Maps every tick for the first 10 s, then every second.
+        if (scans <= 100 || scans % 10 === 0) {
+          try { for (const load of teslRebornLoads(/\/libil2cpp\.so$/)) add(ptr(load.base), null, 'maps'); } catch (_) {}
+        }
+        for (const candidate of candidates.values()) {
+          if (settled) return;
+          if (!candidate.module) prepare(candidate);
+          // il2cpp_get_corlib turns non-NULL part way through il2cpp_init:
+          // an init the hook saw start is waited for to return. One no hook
+          // saw (it began before the hook) counts once corlib has stayed
+          // set for a second, like the bridge's own fallback.
+          else if (candidate.corlib && !candidate.entered) {
+            if (candidate.corlib().isNull()) candidate.setSince = 0;
+            else if (!candidate.setSince) candidate.setSince = Date.now();
+            else if (Date.now() - candidate.setSince >= 1000) finish(candidate, 'found started by polling', false);
+          }
+        }
+        if (!warned && Date.now() - started > 10000) {
+          warned = true;
+          teslRebornLog(5, `il2cpp: not started after 10 s; ${candidates.size} libil2cpp found ` +
+            `(${[...candidates.values()].map(c => `${c.base}${c.module ? '' : ' unknown to Frida'}`).join(', ') || 'none'}); loads: ${describeLoads()}`);
+        }
+      };
+
+      try {
+        observer = Process.attachModuleObserver({
+          onAdded(module) { if (module.name === NAME) setImmediate(() => add(module.base, module, 'observer')); }
+        });
+      } catch (_) {}
+      const already = Process.findModuleByName(NAME);
+      if (already) add(already.base, already, 'loaded');
+      if (!settled) timer = setInterval(scan, POLL_MS);
+    });
+  };
+})();
 
 // hook.ts
 var __defProp = Object.defineProperty;
@@ -13163,16 +13513,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "Sign-in by device works again: the game sends its own Android data instead of posing as the Windows client, so it no longer needs your saved password on every start. The first start after this update still signs in with the password once.",
-    ru: "\u0412\u0445\u043E\u0434 \u043F\u043E \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0443 \u0441\u043D\u043E\u0432\u0430 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442: \u0438\u0433\u0440\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0442 \u0441\u0432\u043E\u0438 \u0434\u0430\u043D\u043D\u044B\u0435 Android, \u0430 \u043D\u0435 \u0432\u044B\u0434\u0430\u0451\u0442 \u0441\u0435\u0431\u044F \u0437\u0430 Windows-\u043A\u043B\u0438\u0435\u043D\u0442, \u0438 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0432\u0445\u043E\u0434\u0438\u0442 \u043F\u043E \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u043E\u043C\u0443 \u043F\u0430\u0440\u043E\u043B\u044E \u043F\u0440\u0438 \u043A\u0430\u0436\u0434\u043E\u043C \u0437\u0430\u043F\u0443\u0441\u043A\u0435. \u041F\u0435\u0440\u0432\u044B\u0439 \u0437\u0430\u043F\u0443\u0441\u043A \u043F\u043E\u0441\u043B\u0435 \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F \u0435\u0449\u0451 \u043E\u0434\u0438\u043D \u0440\u0430\u0437 \u0432\u043E\u0439\u0434\u0451\u0442 \u043F\u043E \u043F\u0430\u0440\u043E\u043B\u044E.",
-    de: "Die Anmeldung per Ger\xE4t funktioniert wieder: Das Spiel sendet seine eigenen Android-Daten statt sich als Windows-Client auszugeben und braucht nicht mehr bei jedem Start das gespeicherte Passwort. Der erste Start nach diesem Update meldet sich noch einmal mit dem Passwort an.",
-    es: "El inicio de sesi\xF3n por dispositivo vuelve a funcionar: el juego env\xEDa sus propios datos de Android en lugar de hacerse pasar por el cliente de Windows, as\xED que ya no usa tu contrase\xF1a guardada en cada inicio. El primer inicio tras esta actualizaci\xF3n a\xFAn entrar\xE1 una vez con la contrase\xF1a.",
-    fr: "La connexion par appareil fonctionne \xE0 nouveau : le jeu envoie ses propres donn\xE9es Android au lieu de se faire passer pour le client Windows, et n'utilise plus ton mot de passe enregistr\xE9 \xE0 chaque lancement. Le premier lancement apr\xE8s cette mise \xE0 jour se connecte encore une fois avec le mot de passe.",
-    it: "L'accesso tramite dispositivo funziona di nuovo: il gioco invia i propri dati Android invece di fingersi il client Windows, quindi non usa pi\xF9 la password salvata a ogni avvio. Il primo avvio dopo questo aggiornamento entra ancora una volta con la password.",
-    pl: "Logowanie urz\u0105dzeniem znowu dzia\u0142a: gra wysy\u0142a w\u0142asne dane Androida zamiast udawa\u0107 klienta Windows, wi\u0119c nie loguje si\u0119 ju\u017C zapisanym has\u0142em przy ka\u017Cdym uruchomieniu. Pierwsze uruchomienie po tej aktualizacji jeszcze raz zaloguje si\u0119 has\u0142em.",
-    pt: "O login pelo dispositivo voltou a funcionar: o jogo envia os pr\xF3prios dados do Android em vez de se passar pelo cliente do Windows, ent\xE3o n\xE3o usa mais a sua senha salva a cada in\xEDcio. O primeiro in\xEDcio ap\xF3s esta atualiza\xE7\xE3o ainda entra uma vez com a senha.",
-    tr: "Cihazla giri\u015F yeniden \xE7al\u0131\u015F\u0131yor: oyun Windows istemcisi gibi davranmak yerine kendi Android verilerini g\xF6nderiyor, bu y\xFCzden art\u0131k her a\xE7\u0131l\u0131\u015Fta kay\u0131tl\u0131 \u015Fifreni kullanm\u0131yor. Bu g\xFCncellemeden sonraki ilk a\xE7\u0131l\u0131\u015F bir kez daha \u015Fifreyle giri\u015F yapar.",
-    zh: "\u8BBE\u5907\u767B\u5F55\u91CD\u65B0\u53EF\u7528\uFF1A\u6E38\u620F\u53D1\u9001\u81EA\u5DF1\u7684 Android \u6570\u636E\uFF0C\u4E0D\u518D\u4F2A\u88C5\u6210 Windows \u5BA2\u6237\u7AEF\uFF0C\u56E0\u6B64\u4E0D\u518D\u6BCF\u6B21\u542F\u52A8\u90FD\u7528\u5DF2\u4FDD\u5B58\u7684\u5BC6\u7801\u767B\u5F55\u3002\u66F4\u65B0\u540E\u7684\u7B2C\u4E00\u6B21\u542F\u52A8\u4ECD\u4F1A\u7528\u5BC6\u7801\u767B\u5F55\u4E00\u6B21\u3002"
+    en: "Diagnostics for phones (Xiaomi) where the game's libraries load twice: the patch now records what loads them a second time, for the diagnostic report. Nothing else changes.",
+    ru: "\u0414\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0430 \u0434\u043B\u044F \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u043E\u0432 (Xiaomi), \u0433\u0434\u0435 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438 \u0438\u0433\u0440\u044B \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u044E\u0442\u0441\u044F \u0434\u0432\u0430\u0436\u0434\u044B: \u0442\u0435\u043F\u0435\u0440\u044C \u043F\u0430\u0442\u0447 \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442, \u043A\u0442\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u0442 \u0438\u0445 \u0432\u0442\u043E\u0440\u043E\u0439 \u0440\u0430\u0437, \u2014 \u0434\u043B\u044F \u0434\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u0447\u0435\u0441\u043A\u043E\u0433\u043E \u043E\u0442\u0447\u0451\u0442\u0430. \u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
+    de: "Diagnose f\xFCr Handys (Xiaomi), auf denen die Bibliotheken des Spiels doppelt geladen werden: Der Patch h\xE4lt jetzt fest, was sie ein zweites Mal l\xE4dt, f\xFCr den Diagnosebericht. Sonst \xE4ndert sich nichts.",
+    es: "Diagn\xF3stico para tel\xE9fonos (Xiaomi) donde las bibliotecas del juego se cargan dos veces: el parche ahora registra qu\xE9 las carga por segunda vez, para el informe de diagn\xF3stico. Nada m\xE1s cambia.",
+    fr: "Diagnostic pour les t\xE9l\xE9phones (Xiaomi) o\xF9 les biblioth\xE8ques du jeu se chargent deux fois : le patch note d\xE9sormais ce qui les charge une deuxi\xE8me fois, pour le rapport de diagnostic. Rien d'autre ne change.",
+    it: "Diagnostica per i telefoni (Xiaomi) in cui le librerie del gioco vengono caricate due volte: ora la patch registra cosa le carica una seconda volta, per il rapporto diagnostico. Nient'altro cambia.",
+    pl: "Diagnostyka dla telefon\xF3w (Xiaomi), na kt\xF3rych biblioteki gry wczytuj\u0105 si\u0119 dwa razy: \u0142atka zapisuje teraz, co wczytuje je drugi raz, do raportu diagnostycznego. Nic wi\u0119cej si\u0119 nie zmienia.",
+    pt: "Diagn\xF3stico para celulares (Xiaomi) em que as bibliotecas do jogo carregam duas vezes: o patch agora registra o que as carrega pela segunda vez, para o relat\xF3rio de diagn\xF3stico. Nada mais muda.",
+    tr: "Oyunun k\xFCt\xFCphanelerinin iki kez y\xFCklendi\u011Fi telefonlar (Xiaomi) i\xE7in tan\u0131lama: yama art\u0131k onlar\u0131 ikinci kez neyin y\xFCkledi\u011Fini tan\u0131lama raporu i\xE7in kaydediyor. Ba\u015Fka bir \u015Fey de\u011Fi\u015Fmiyor.",
+    zh: "\u9488\u5BF9\u6E38\u620F\u5E93\u4F1A\u88AB\u52A0\u8F7D\u4E24\u6B21\u7684\u624B\u673A\uFF08\u5C0F\u7C73\uFF09\u7684\u8BCA\u65AD\uFF1A\u8865\u4E01\u73B0\u5728\u4F1A\u8BB0\u5F55\u662F\u4EC0\u4E48\u7B2C\u4E8C\u6B21\u52A0\u8F7D\u4E86\u5B83\u4EEC\uFF0C\u5199\u5165\u8BCA\u65AD\u62A5\u544A\u3002\u5176\u4ED6\u6CA1\u6709\u53D8\u5316\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
