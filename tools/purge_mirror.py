@@ -52,9 +52,7 @@ def main():
     if not wait_for('GitHub', f'https://raw.githubusercontent.com/{REPO}/{args.branch}/updates/{args.channel}/manifest.json', revision, 600):
         raise SystemExit('GitHub does not serve the local manifest yet (pushed?); not purging')
     path = f'gh/{REPO}@{args.branch}/updates/{args.channel}/manifest.json'
-    with urllib.request.urlopen(f'https://purge.jsdelivr.net/{path}', timeout=60) as response:
-        result = json.load(response)
-    print(f'purge {path}: {json.dumps(result.get("paths", result))[:300]}')
+    purge(path)
     # Phones whose feed still names the previous owner (stable is not moved,
     # hook/31-errors-and-updater.ts) read that copy of the mirror.
     legacy = f'gh/{LEGACY_REPO}@{args.branch}/updates/{args.channel}/manifest.json'
@@ -63,8 +61,28 @@ def main():
             print(f'purge {legacy}: {json.dumps(json.load(response).get("paths"))[:300]}')
     except Exception as error:
         print(f'purge {legacy}: {error}')
-    if not wait_for('jsDelivr', f'https://cdn.jsdelivr.net/{path}', revision, 180):
-        print('jsDelivr still serves the old manifest; it refreshes by itself within 12 hours')
+    # One purge is not always enough: on 15.12 (patch 333) cdn.jsdelivr.net kept
+    # serving the previous revision after a successful purge, while its other
+    # hosts had the new one. Purge again while it is stale, then say so loudly.
+    for attempt in range(PURGE_RETRIES + 1):
+        if wait_for('jsDelivr', f'https://cdn.jsdelivr.net/{path}', revision, 180):
+            return
+        if attempt < PURGE_RETRIES:
+            purge(path)
+    print(f'::warning::jsDelivr still serves the old manifest for {path}; '
+          'purge it by hand (https://purge.jsdelivr.net/...) or it refreshes by itself within 12 hours')
+
+
+PURGE_RETRIES = 2
+
+
+def purge(path):
+    try:
+        with urllib.request.urlopen(f'https://purge.jsdelivr.net/{path}', timeout=60) as response:
+            result = json.load(response)
+        print(f'purge {path}: {json.dumps(result.get("paths", result))[:300]}')
+    except Exception as error:
+        print(f'purge {path}: {error}')
 
 if __name__ == '__main__':
     main()
