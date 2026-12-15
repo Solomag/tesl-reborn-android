@@ -6,25 +6,63 @@
 // where it was loaded from and returns true, so its caller stops before it
 // changes anything. The pid keeps a mark inherited by a child process from
 // counting. Any failure here lets the copy run, as before this guard.
+
+// Every load of a library: the mapping at file offset 0 starts each one (the
+// same file loaded twice shows twice). Frida leaves its own gadget out of
+// enumerateModules, and on the phone of reports 148-152 its module list may
+// miss loads, so this reads /proc/self/maps itself. pattern matches the path.
+// Throws when maps cannot be read.
+function teslRebornLoads(pattern) {
+  const libc = Process.getModuleByName('libc.so');
+  const open = new NativeFunction(libc.getExportByName('open'), 'int', ['pointer', 'int']);
+  const read = new NativeFunction(libc.getExportByName('read'), 'long', ['int', 'pointer', 'ulong']);
+  const close = new NativeFunction(libc.getExportByName('close'), 'int', ['int']);
+  const fd = open(Memory.allocUtf8String('/proc/self/maps'), 0);
+  if (fd < 0) throw Error('cannot open /proc/self/maps');
+  const loads = [];
+  const size = 65536, buffer = Memory.alloc(size);
+  let rest = '';
+  try {
+    for (let n; (n = Number(read(fd, buffer, size))) > 0;) {
+      // Bytes, not UTF-8: maps may hold any byte, and a chunk may end
+      // inside a character. Paths that matter here are ASCII.
+      const bytes = new Uint8Array(buffer.readByteArray(n));
+      let text = '';
+      for (let i = 0; i < bytes.length; i += 4096)
+        text += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
+      const lines = (rest + text).split('\n');
+      rest = lines.pop();
+      for (const line of lines) {
+        const found = /^([0-9a-f]+)-\S+\s+\S+\s+0+\s+\S+\s+\S+\s+(\/\S+)$/.exec(line);
+        if (found && pattern.test(found[2]))
+          loads.push({ name: found[2].slice(found[2].lastIndexOf('/') + 1), base: `0x${found[1]}`, path: found[2] });
+      }
+    }
+  } finally { close(fd); }
+  return loads;
+}
+
+let teslRebornLogWrite;
+function teslRebornLog(priority, text) {
+  try { console.log(`[tesl-hook] ${text}`); } catch (_) {}
+  try {
+    if (teslRebornLogWrite === undefined) {
+      teslRebornLogWrite = null;
+      teslRebornLogWrite = new NativeFunction(Process.getModuleByName('liblog.so').getExportByName('__android_log_write'),
+        'int', ['int', 'pointer', 'pointer']);
+    }
+    if (teslRebornLogWrite)
+      teslRebornLogWrite(priority, Memory.allocUtf8String('tesl-hook'), Memory.allocUtf8String(String(text).slice(0, 900)));
+  } catch (_) {}
+}
+
 function teslRebornSecondCopy(variable, what) {
   try {
     if (globalThis.__teslRebornGuarded && globalThis.__teslRebornGuarded[variable]) return false;
     const libc = Process.getModuleByName('libc.so');
     const getenv = new NativeFunction(libc.getExportByName('getenv'), 'pointer', ['pointer']);
     const setenv = new NativeFunction(libc.getExportByName('setenv'), 'int', ['pointer', 'pointer', 'int']);
-    let write = null;
-    try {
-      write = new NativeFunction(Process.getModuleByName('liblog.so').getExportByName('__android_log_write'),
-        'int', ['int', 'pointer', 'pointer']);
-    } catch (_) {}
-    const tag = Memory.allocUtf8String('tesl-hook');
-    const log = (priority, text) => {
-      console.log(`[tesl-hook] ${text}`);
-      try { if (write) write(priority, tag, Memory.allocUtf8String(text.slice(0, 900))); } catch (_) {}
-    };
-    // Frida leaves its own gadget out of enumerateModules, so the loads come
-    // from /proc/self/maps: the mapping at file offset 0 starts each one (the
-    // same file loaded twice shows twice).
+    const log = teslRebornLog;
     const modules = priority => {
       const seen = new Set();
       const report = (name, base, path) => {
@@ -34,30 +72,7 @@ function teslRebornSecondCopy(variable, what) {
         log(priority, `${what}: module ${name} at ${base} ${path}`);
       };
       try {
-        const open = new NativeFunction(libc.getExportByName('open'), 'int', ['pointer', 'int']);
-        const read = new NativeFunction(libc.getExportByName('read'), 'long', ['int', 'pointer', 'ulong']);
-        const close = new NativeFunction(libc.getExportByName('close'), 'int', ['int']);
-        const fd = open(Memory.allocUtf8String('/proc/self/maps'), 0);
-        if (fd >= 0) {
-          const size = 65536, buffer = Memory.alloc(size);
-          let rest = '';
-          try {
-            for (let n; (n = Number(read(fd, buffer, size))) > 0;) {
-              // Bytes, not UTF-8: maps may hold any byte, and a chunk may end
-              // inside a character. Paths that matter here are ASCII.
-              const bytes = new Uint8Array(buffer.readByteArray(n));
-              let text = '';
-              for (let i = 0; i < bytes.length; i += 4096)
-                text += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
-              const lines = (rest + text).split('\n');
-              rest = lines.pop();
-              for (const line of lines) {
-                const found = /^([0-9a-f]+)-\S+\s+\S+\s+0+\s+\S+\s+\S+\s+(\/\S*(libgadget|libmain|libhook)\S*)$/.exec(line);
-                if (found) report(found[2].slice(found[2].lastIndexOf('/') + 1), `0x${found[1]}`, found[2]);
-              }
-            }
-          } finally { close(fd); }
-        }
+        for (const load of teslRebornLoads(/libgadget|libmain|libhook/)) report(load.name, load.base, load.path);
       } catch (error) { log(priority, `${what}: maps unavailable: ${error}`); }
       try {
         for (const m of Process.enumerateModules())

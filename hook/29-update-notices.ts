@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "On some phones (Xiaomi) the patch could load twice and never start: the game then showed a connection error and later lost its language pack. A second copy of the patch now steps aside.",
-    ru: "На некоторых телефонах (Xiaomi) патч мог загрузиться дважды и не запуститься: игра показывала ошибку соединения, а потом теряла языковой пакет. Теперь вторая копия патча не мешает первой.",
-    de: "Auf manchen Handys (Xiaomi) konnte der Patch doppelt geladen werden und startete nicht: Das Spiel zeigte einen Verbindungsfehler und verlor später sein Sprachpaket. Eine zweite Kopie des Patches tritt jetzt zurück.",
-    es: "En algunos teléfonos (Xiaomi) el parche podía cargarse dos veces y no arrancar: el juego mostraba un error de conexión y luego perdía su paquete de idioma. Ahora una segunda copia del parche se aparta.",
-    fr: "Sur certains téléphones (Xiaomi), le patch pouvait se charger deux fois et ne jamais démarrer : le jeu affichait une erreur de connexion puis perdait son pack de langue. Une deuxième copie du patch s'efface désormais.",
-    it: "Su alcuni telefoni (Xiaomi) la patch poteva caricarsi due volte e non partire: il gioco mostrava un errore di connessione e poi perdeva il pacchetto lingua. Ora una seconda copia della patch si fa da parte.",
-    pl: "Na niektórych telefonach (Xiaomi) łatka mogła wczytać się dwa razy i się nie uruchomić: gra pokazywała błąd połączenia, a potem traciła pakiet językowy. Teraz druga kopia łatki ustępuje pierwszej.",
-    pt: "Em alguns celulares (Xiaomi) o patch podia carregar duas vezes e não iniciar: o jogo mostrava um erro de conexão e depois perdia o pacote de idioma. Agora uma segunda cópia do patch fica de lado.",
-    tr: "Bazı telefonlarda (Xiaomi) yama iki kez yüklenip hiç başlamayabiliyordu: oyun bağlantı hatası gösteriyor, sonra dil paketini kaybediyordu. Artık yamanın ikinci kopyası devre dışı kalıyor.",
-    zh: "在部分手机（小米）上，补丁可能被加载两次而无法启动：游戏会显示连接错误，之后还会丢失语言包。现在补丁的第二个副本会自动让开。"
+    en: "On some phones (Xiaomi) the game's libraries load twice and the patch did not notice the game starting: the game showed a connection error and later lost its language pack. The patch now looks for the game itself.",
+    ru: "На некоторых телефонах (Xiaomi) библиотеки игры загружаются дважды, и патч не замечал запуска игры: игра показывала ошибку соединения, а потом теряла языковой пакет. Теперь патч сам ищет запущенную игру.",
+    de: "Auf manchen Handys (Xiaomi) werden die Bibliotheken des Spiels doppelt geladen, und der Patch bemerkte den Spielstart nicht: Das Spiel zeigte einen Verbindungsfehler und verlor später sein Sprachpaket. Der Patch sucht das Spiel jetzt selbst.",
+    es: "En algunos teléfonos (Xiaomi) las bibliotecas del juego se cargan dos veces y el parche no detectaba el inicio del juego: el juego mostraba un error de conexión y luego perdía su paquete de idioma. Ahora el parche busca el juego por sí mismo.",
+    fr: "Sur certains téléphones (Xiaomi), les bibliothèques du jeu se chargent deux fois et le patch ne voyait pas le jeu démarrer : le jeu affichait une erreur de connexion puis perdait son pack de langue. Le patch cherche désormais le jeu lui-même.",
+    it: "Su alcuni telefoni (Xiaomi) le librerie del gioco vengono caricate due volte e la patch non si accorgeva dell'avvio del gioco: il gioco mostrava un errore di connessione e poi perdeva il pacchetto lingua. Ora la patch cerca il gioco da sola.",
+    pl: "Na niektórych telefonach (Xiaomi) biblioteki gry wczytują się dwa razy i łatka nie zauważała startu gry: gra pokazywała błąd połączenia, a potem traciła pakiet językowy. Teraz łatka sama szuka gry.",
+    pt: "Em alguns celulares (Xiaomi) as bibliotecas do jogo carregam duas vezes e o patch não percebia o início do jogo: o jogo mostrava um erro de conexão e depois perdia o pacote de idioma. Agora o patch procura o jogo sozinho.",
+    tr: "Bazı telefonlarda (Xiaomi) oyunun kütüphaneleri iki kez yükleniyor ve yama oyunun başladığını fark etmiyordu: oyun bağlantı hatası gösteriyor, sonra dil paketini kaybediyordu. Yama artık oyunu kendisi arıyor.",
+    zh: "在部分手机（小米）上，游戏的库会被加载两次，补丁察觉不到游戏启动：游戏会显示连接错误，之后还会丢失语言包。现在补丁会自行查找游戏。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

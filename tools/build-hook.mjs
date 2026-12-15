@@ -15,7 +15,7 @@ const code = transformSync(source.replace(/^import "frida-il2cpp-bridge";$/m, ''
 // The core runs inside the loader's function wrapper (update-engine evaluate),
 // so the guard may return before any hook is installed (runtime/process-guard.js).
 const guard = readFileSync('runtime/process-guard.js', 'utf8');
-const core = '// TESL-REBORN-ANDROID-CORE v1\n' + guard + "if (teslRebornSecondCopy('TESL_REBORN_CORE', 'core')) return;\n" + readFileSync('runtime/port-log.js', 'utf8') + '\n' + readFileSync('runtime/il2cpp-bridge.js', 'utf8') + '\n// hook.ts\n' + code;
+const core = '// TESL-REBORN-ANDROID-CORE v1\n' + guard + "if (teslRebornSecondCopy('TESL_REBORN_CORE', 'core')) return;\n" + readFileSync('runtime/port-log.js', 'utf8') + '\n' + readFileSync('runtime/il2cpp-bridge.js', 'utf8') + '\n' + readFileSync('runtime/il2cpp-wait.js', 'utf8') + '\n// hook.ts\n' + code;
 const old = JSON.parse(readFileSync('runtime/manifest.json', 'utf8'));
 const meta = { ...old, sourceSha256: createHash('sha256').update(source).digest('hex'), bytes: Buffer.byteLength(core), sha256: createHash('sha256').update(core).digest('hex') };
 writeFileSync('runtime/core.js', core);

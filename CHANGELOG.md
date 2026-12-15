@@ -11,6 +11,15 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.330
+
+- On the Xiaomi phone where 329 still did not help, the game loads its own
+  libraries into memory **twice**, and the patch never noticed the game
+  starting: the game showed a connection error (FailedConfigFetch) and later
+  deleted its language pack. The patch now looks for the game in memory
+  itself and attaches to the copy that actually starts. Its diagnostic report
+  says which copy that was.
+
 ## Builder, 15 December 2026
 
 - **Builder:** in APKs it builds, *Play* on the setup screen (after
