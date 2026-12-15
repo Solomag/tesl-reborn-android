@@ -11,7 +11,7 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
-## v4.330
+## v4.330 — Stable
 
 - On the Xiaomi phone where 329 still did not help, the game loads its own
   libraries into memory **twice**, and the patch never noticed the game
@@ -44,7 +44,7 @@ goes up when a new APK is needed), the second the patch. A Builder is
   failed start of a new patch. Their diagnostic reports also include the
   system loader's warnings.
 
-## v4.328 — Stable
+## v4.328
 
 - **Sign-in by device** works again. The game used to pose as the Windows
   client (platform PC_CLIENT, a random fingerprint), so the server never
