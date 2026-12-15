@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "Fixes the previous patch, which closed the game right at start on some phones (Android 14). The diagnostic for phones where the game's libraries load twice is kept, in a safe form.",
-    ru: "Исправлен прошлый патч: на некоторых телефонах (Android 14) игра закрывалась сразу при запуске. Диагностика для телефонов, где библиотеки игры загружаются дважды, осталась в безопасном виде.",
-    de: "Behebt den vorigen Patch, der das Spiel auf manchen Handys (Android 14) direkt beim Start schloss. Die Diagnose für Handys, auf denen die Bibliotheken des Spiels doppelt geladen werden, bleibt in sicherer Form.",
-    es: "Corrige el parche anterior, que cerraba el juego nada más iniciarlo en algunos teléfonos (Android 14). El diagnóstico para teléfonos donde las bibliotecas del juego se cargan dos veces se mantiene, de forma segura.",
-    fr: "Corrige le patch précédent, qui fermait le jeu dès le lancement sur certains téléphones (Android 14). Le diagnostic pour les téléphones où les bibliothèques du jeu se chargent deux fois est conservé, sous une forme sûre.",
-    it: "Corregge la patch precedente, che chiudeva il gioco subito all'avvio su alcuni telefoni (Android 14). La diagnostica per i telefoni in cui le librerie del gioco vengono caricate due volte resta, in forma sicura.",
-    pl: "Naprawia poprzednią łatkę, która na niektórych telefonach (Android 14) zamykała grę zaraz po uruchomieniu. Diagnostyka dla telefonów, na których biblioteki gry wczytują się dwa razy, zostaje w bezpiecznej formie.",
-    pt: "Corrige o patch anterior, que fechava o jogo logo ao iniciar em alguns celulares (Android 14). O diagnóstico para celulares em que as bibliotecas do jogo carregam duas vezes continua, de forma segura.",
-    tr: "Bazı telefonlarda (Android 14) oyunu açılır açılmaz kapatan önceki yama düzeltildi. Oyunun kütüphanelerinin iki kez yüklendiği telefonlar için tanılama güvenli bir biçimde kalıyor.",
-    zh: "修复了上一个补丁在部分手机（Android 14）上启动即关闭游戏的问题。针对游戏库会被加载两次的手机的诊断以安全方式保留。"
+    en: "Removes the temporary diagnostic for phones (Xiaomi) where the game's libraries load twice: the cause is found, and the patch already handles it. Nothing else changes.",
+    ru: "Убрана временная диагностика для телефонов (Xiaomi), где библиотеки игры загружаются дважды: причина найдена, патч с ней уже справляется. Больше ничего не меняется.",
+    de: "Entfernt die vorübergehende Diagnose für Handys (Xiaomi), auf denen die Bibliotheken des Spiels doppelt geladen werden: Die Ursache ist gefunden, der Patch kommt bereits damit zurecht. Sonst ändert sich nichts.",
+    es: "Se elimina el diagnóstico temporal para teléfonos (Xiaomi) donde las bibliotecas del juego se cargan dos veces: la causa está encontrada y el parche ya lo resuelve. No cambia nada más.",
+    fr: "Supprime le diagnostic temporaire pour les téléphones (Xiaomi) où les bibliothèques du jeu se chargent deux fois : la cause est trouvée et le patch la gère déjà. Rien d'autre ne change.",
+    it: "Rimuove la diagnostica temporanea per i telefoni (Xiaomi) in cui le librerie del gioco vengono caricate due volte: la causa è stata trovata e la patch la gestisce già. Nient'altro cambia.",
+    pl: "Usunięto tymczasową diagnostykę dla telefonów (Xiaomi), na których biblioteki gry wczytują się dwa razy: przyczyna jest znana, a łatka już sobie z nią radzi. Nic poza tym się nie zmienia.",
+    pt: "Remove o diagnóstico temporário para celulares (Xiaomi) em que as bibliotecas do jogo carregam duas vezes: a causa foi encontrada e o patch já lida com ela. Nada mais muda.",
+    tr: "Oyunun kütüphanelerinin iki kez yüklendiği telefonlar (Xiaomi) için geçici tanılama kaldırıldı: neden bulundu ve yama bunu zaten çözüyor. Başka bir şey değişmiyor.",
+    zh: "移除了针对游戏库会被加载两次的手机（小米）的临时诊断：原因已找到，补丁已能处理。其他没有变化。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

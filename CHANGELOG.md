@@ -11,6 +11,13 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.333
+
+- Removes the diagnostic of 331/332: it found why the game's libraries load
+  twice on some Xiaomi phones (the system loads the game's main library a
+  second time as a dependency of the Unity engine). The patch already handles
+  that since 329/330, so nothing changes for players.
+
 ## v4.332
 
 - Fixes 331: on Android 14 (the Xiaomi) the game closed right at start. The
