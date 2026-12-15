@@ -202,6 +202,31 @@ def open_folder(folder):
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder)])
 
 
+SETTINGS_FILE = "builder-settings.json"
+
+
+def load_settings(appdir):
+    """What the last build remembered, next to the Builder; {} when unreadable."""
+    try:
+        data = json.loads((Path(appdir) / SETTINGS_FILE).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_settings(appdir, **values):
+    """Merge values into the settings file; a read-only folder only loses them."""
+    data = load_settings(appdir)
+    data.update(values)
+    path = Path(appdir) / SETTINGS_FILE
+    try:
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.replace(temp, path)
+    except OSError:
+        pass
+
+
 class BuilderWindow:
     def __init__(self, window):
         self.window = window
@@ -271,6 +296,10 @@ class BuilderWindow:
         if games:
             self.game.set(str(games[0]))
         self.xapk = tk.StringVar()
+        # The XAPK of the last build, while it is still there.
+        last_xapk = load_settings(self.appdir).get("xapk")
+        if isinstance(last_xapk, str) and last_xapk and Path(last_xapk).is_file():
+            self.xapk.set(last_xapk)
         self.path_row(root, "Original XAPK", self.xapk, False)
         self.destination = tk.StringVar(value=str(self.appdir / "output"))
         self.path_row(root, "Output folder", self.destination, True)
@@ -607,6 +636,7 @@ class BuilderWindow:
         except Exception as error:
             messagebox.showerror("Input files", str(error))
             return
+        save_settings(self.appdir, xapk=str(source))
         self.running = True
         self.build_button.configure(text=self.build_text())
 

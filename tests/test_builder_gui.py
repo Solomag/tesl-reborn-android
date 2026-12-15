@@ -140,6 +140,22 @@ class GuiTests(unittest.TestCase):
             self.form.open_output()
             self.assertEqual(opened[-1], build, 'after a build: that build, with the APK and data')
 
+    def test_the_last_xapk_is_remembered_while_it_exists(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            xapk = folder / 'game.xapk'
+            xapk.write_bytes(b'x')
+            (folder / gui.SETTINGS_FILE).write_text('{"expert": true}', encoding='utf-8')
+            gui.save_settings(folder, xapk=str(xapk))
+            self.assertEqual(gui.load_settings(folder), {'expert': True, 'xapk': str(xapk)})
+            with patch.object(gui, 'application_directory', return_value=folder):
+                self.assertEqual(gui.BuilderWindow(Widget()).xapk.get(), str(xapk))
+                xapk.unlink()
+                self.assertEqual(gui.BuilderWindow(Widget()).xapk.get(), '')
+            (folder / gui.SETTINGS_FILE).write_text('not json', encoding='utf-8')
+            self.assertEqual(gui.load_settings(folder), {})
+
     def test_all_visible_literal_notes_have_every_locale(self):
         texts = json.loads(Path(gui.__file__).with_name('ui-text.json').read_text(encoding='utf-8'))
         tree = ast.parse(Path(gui.__file__).read_text(encoding='utf-8'))

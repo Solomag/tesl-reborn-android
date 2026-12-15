@@ -19,6 +19,8 @@ goes up when a new APK is needed), the second the patch. A Builder is
   whose game then deleted the language pack, started every time from the
   setup screen and never got the patch that fixes it. A game that is still
   running is resumed as before.
+- **Builder:** remembers the original XAPK of the last build and fills it
+  in next time, as long as the file is still there.
 
 ## v4.329
 
