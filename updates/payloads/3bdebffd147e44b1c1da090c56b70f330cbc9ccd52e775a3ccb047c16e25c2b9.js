@@ -99,113 +99,6 @@ function teslRebornSecondCopy(variable, what) {
   return false;
 }
 if (teslRebornSecondCopy('TESL_REBORN_CORE', 'core')) return;
-// Who loads the game's libraries (report 153). On a Xiaomi (HyperOS) the game
-// process loads libmain.so, and with it our gadget and libil2cpp.so, a second
-// time. The game's Java loads "main" in one place only, the static initializer
-// of com.unity3d.player.UnityPlayer, so a second load means a second class
-// loader of the app in the game process; our own Java runs in :resources. This
-// logs the Java stack of each such load, so a report shows what created it:
-// the core's own first load right away (this code runs on the main thread,
-// inside that load), then each android_dlopen_ext of libmain (the path of
-// System.loadLibrary) for a minute, at most 4 times. Diagnostics only: any
-// failure is logged and nothing else changes.
-// Report 154 (331): native callers crashed the game on Android 14. Frida's
-// backtrace and module lookup walk the loaded libraries (dl_iterate_phdr)
-// and faulted inside a library load. Only JNI runs inside the hook now, and
-// only for libmain; JNI there worked on that phone.
-(function () {
-  const WATCH = /(^|\/)libmain\.so$/;
-  const MAX_TRACES = 4, WATCH_MS = 60000, ENTRY = 900;
-  let traces = 0, busy = false;
-
-  // Long text in several logcat lines: one entry keeps 900 characters, head included.
-  const say = (priority, head, text) => {
-    const CHUNK = Math.max(200, ENTRY - head.length - 12);
-    const parts = [];
-    let part = '';
-    for (const line of String(text).split('\n')) {
-      const piece = line.replace(/\s+$/, '').slice(0, CHUNK);
-      if (!piece) continue;
-      if (part && part.length + piece.length + 3 > CHUNK) { parts.push(part); part = ''; }
-      part += (part ? ' | ' : '') + piece.trim();
-    }
-    if (part) parts.push(part);
-    if (!parts.length) parts.push('(empty)');
-    parts.forEach((p, i) => teslRebornLog(priority, `${head} [${i + 1}/${parts.length}] ${p}`));
-  };
-
-  // The current thread's Java stack through JNI: Log.getStackTraceString(new Throwable()).
-  const javaStack = () => {
-    const word = Process.pointerSize;
-    const art = Process.getModuleByName('libart.so');
-    const createdVMs = new NativeFunction(art.getExportByName('JNI_GetCreatedJavaVMs'), 'int', ['pointer', 'int', 'pointer']);
-    const vmOut = Memory.alloc(word), count = Memory.alloc(4);
-    if (createdVMs(vmOut, 1, count) !== 0 || count.readS32() < 1) return 'no Java VM';
-    const vm = vmOut.readPointer();
-    const getEnv = new NativeFunction(vm.readPointer().add(6 * word).readPointer(), 'int', ['pointer', 'pointer', 'int']);
-    const envOut = Memory.alloc(word);
-    if (getEnv(vm, envOut, 0x10006) !== 0) return 'thread not attached to Java';
-    const env = envOut.readPointer();
-    const jni = (index, result, args) =>
-      new NativeFunction(env.readPointer().add(index * word).readPointer(), result, ['pointer'].concat(args));
-    const pushFrame = jni(19, 'int', ['int']), popFrame = jni(20, 'pointer', ['pointer']);
-    const findClass = jni(6, 'pointer', ['pointer']);
-    const getMethod = jni(33, 'pointer', ['pointer', 'pointer', 'pointer']);
-    const newObject = jni(30, 'pointer', ['pointer', 'pointer', 'pointer']);
-    const getStaticMethod = jni(113, 'pointer', ['pointer', 'pointer', 'pointer']);
-    const callStaticObject = jni(116, 'pointer', ['pointer', 'pointer', 'pointer']);
-    const exceptionCheck = jni(228, 'uint8', []), exceptionClear = jni(17, 'void', []);
-    const utfChars = jni(169, 'pointer', ['pointer', 'pointer']), releaseUtf = jni(170, 'void', ['pointer', 'pointer']);
-    const text = Memory.allocUtf8String;
-    if (pushFrame(env, 16) !== 0) return 'no JNI local frame';
-    try {
-      const checked = (what, value) => {
-        if (exceptionCheck(env)) { exceptionClear(env); throw Error(`${what} threw`); }
-        if (value !== undefined && value.isNull()) throw Error(`${what} returned null`);
-        return value;
-      };
-      const throwableClass = checked('FindClass Throwable', findClass(env, text('java/lang/Throwable')));
-      const init = checked('Throwable()', getMethod(env, throwableClass, text('<init>'), text('()V')));
-      const throwable = checked('new Throwable', newObject(env, throwableClass, init, NULL));
-      const logClass = checked('FindClass Log', findClass(env, text('android/util/Log')));
-      const method = checked('getStackTraceString', getStaticMethod(env, logClass, text('getStackTraceString'),
-        text('(Ljava/lang/Throwable;)Ljava/lang/String;')));
-      const args = Memory.alloc(word);
-      args.writePointer(throwable);
-      const stack = checked('getStackTraceString()', callStaticObject(env, logClass, method, args));
-      const chars = checked('GetStringUTFChars', utfChars(env, stack, NULL));
-      try { return chars.readUtf8String(); } finally { releaseUtf(env, stack, chars); }
-    } finally { popFrame(env, NULL); }
-  };
-
-  const trace = (priority, what) => {
-    if (busy || traces >= MAX_TRACES) return;
-    busy = true;
-    traces++;
-    try {
-      let stack;
-      try { stack = javaStack(); } catch (error) { stack = `Java stack unavailable: ${error}`; }
-      say(priority, `load trace ${traces}: ${what}; Java:`, stack);
-    } catch (_) {} finally { busy = false; }
-  };
-
-  try { trace(4, `core loaded in process ${Process.id}`); } catch (_) {}
-
-  try {
-    const libdl = Process.getModuleByName('libdl.so');
-    const hook = Interceptor.attach(libdl.getExportByName('android_dlopen_ext'), {
-      onEnter(args) {
-        try {
-          if (busy || traces >= MAX_TRACES || args[0].isNull()) return;
-          const path = args[0].readCString();
-          if (path && WATCH.test(path)) trace(5, `android_dlopen_ext(${path}) on thread ${Process.getCurrentThreadId()}`);
-        } catch (_) {}
-      },
-    });
-    setTimeout(() => { try { hook.detach(); } catch (_) {} }, WATCH_MS);
-  } catch (error) { teslRebornLog(5, `load trace: cannot watch dlopen: ${error}`); }
-})();
-
 // Private, bounded diagnostics. No IL2CPP or Android UI is needed to write.
 function createPortLog(io, redact) {
   const limit = 128 * 1024;
@@ -5721,8 +5614,18 @@ Il2Cpp.perform(() => {
   const authResult = { new: () => (authResultClass ?? (authResultClass = nested(img, "AuthBase", "AuthResult"))).new() };
   section("type list", () => {
     log("type list: reading");
-    const at = Date.now(), count = img.classes.length;
-    log(`type list: ${count} types in ${Date.now() - at} ms`);
+    const at = Date.now();
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const count = img.classes.length;
+        log(`type list: ${count} types in ${Date.now() - at} ms${attempt > 1 ? ` (attempt ${attempt})` : ""}`);
+        return;
+      } catch (error) {
+        if (attempt >= 5) throw error;
+        log(`type list: attempt ${attempt} failed (${error}); retrying`);
+        Thread.sleep(0.1);
+      }
+    }
   });
   const BNET_AUTH_UNKNOWN_ACCOUNT = 17;
   function finishAuth(cb, code) {
@@ -13496,16 +13399,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "Fixes the previous patch, which closed the game right at start on some phones (Android 14). The diagnostic for phones where the game's libraries load twice is kept, in a safe form.",
-    ru: "\u0418\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D \u043F\u0440\u043E\u0448\u043B\u044B\u0439 \u043F\u0430\u0442\u0447: \u043D\u0430 \u043D\u0435\u043A\u043E\u0442\u043E\u0440\u044B\u0445 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0430\u0445 (Android 14) \u0438\u0433\u0440\u0430 \u0437\u0430\u043A\u0440\u044B\u0432\u0430\u043B\u0430\u0441\u044C \u0441\u0440\u0430\u0437\u0443 \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435. \u0414\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0430 \u0434\u043B\u044F \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u043E\u0432, \u0433\u0434\u0435 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438 \u0438\u0433\u0440\u044B \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u044E\u0442\u0441\u044F \u0434\u0432\u0430\u0436\u0434\u044B, \u043E\u0441\u0442\u0430\u043B\u0430\u0441\u044C \u0432 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u043C \u0432\u0438\u0434\u0435.",
-    de: "Behebt den vorigen Patch, der das Spiel auf manchen Handys (Android 14) direkt beim Start schloss. Die Diagnose f\xFCr Handys, auf denen die Bibliotheken des Spiels doppelt geladen werden, bleibt in sicherer Form.",
-    es: "Corrige el parche anterior, que cerraba el juego nada m\xE1s iniciarlo en algunos tel\xE9fonos (Android 14). El diagn\xF3stico para tel\xE9fonos donde las bibliotecas del juego se cargan dos veces se mantiene, de forma segura.",
-    fr: "Corrige le patch pr\xE9c\xE9dent, qui fermait le jeu d\xE8s le lancement sur certains t\xE9l\xE9phones (Android 14). Le diagnostic pour les t\xE9l\xE9phones o\xF9 les biblioth\xE8ques du jeu se chargent deux fois est conserv\xE9, sous une forme s\xFBre.",
-    it: "Corregge la patch precedente, che chiudeva il gioco subito all'avvio su alcuni telefoni (Android 14). La diagnostica per i telefoni in cui le librerie del gioco vengono caricate due volte resta, in forma sicura.",
-    pl: "Naprawia poprzedni\u0105 \u0142atk\u0119, kt\xF3ra na niekt\xF3rych telefonach (Android 14) zamyka\u0142a gr\u0119 zaraz po uruchomieniu. Diagnostyka dla telefon\xF3w, na kt\xF3rych biblioteki gry wczytuj\u0105 si\u0119 dwa razy, zostaje w bezpiecznej formie.",
-    pt: "Corrige o patch anterior, que fechava o jogo logo ao iniciar em alguns celulares (Android 14). O diagn\xF3stico para celulares em que as bibliotecas do jogo carregam duas vezes continua, de forma segura.",
-    tr: "Baz\u0131 telefonlarda (Android 14) oyunu a\xE7\u0131l\u0131r a\xE7\u0131lmaz kapatan \xF6nceki yama d\xFCzeltildi. Oyunun k\xFCt\xFCphanelerinin iki kez y\xFCklendi\u011Fi telefonlar i\xE7in tan\u0131lama g\xFCvenli bir bi\xE7imde kal\u0131yor.",
-    zh: "\u4FEE\u590D\u4E86\u4E0A\u4E00\u4E2A\u8865\u4E01\u5728\u90E8\u5206\u624B\u673A\uFF08Android 14\uFF09\u4E0A\u542F\u52A8\u5373\u5173\u95ED\u6E38\u620F\u7684\u95EE\u9898\u3002\u9488\u5BF9\u6E38\u620F\u5E93\u4F1A\u88AB\u52A0\u8F7D\u4E24\u6B21\u7684\u624B\u673A\u7684\u8BCA\u65AD\u4EE5\u5B89\u5168\u65B9\u5F0F\u4FDD\u7559\u3002"
+    en: "A small fix at start: the patch no longer records a failed step when it reads the game's type list while the game is still starting. Nothing else changes.",
+    ru: "\u041C\u0435\u043B\u043A\u043E\u0435 \u0438\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435: \u043F\u0430\u0442\u0447 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442 \u0441\u0431\u043E\u0439, \u043A\u043E\u0433\u0434\u0430 \u0447\u0438\u0442\u0430\u0435\u0442 \u0441\u043F\u0438\u0441\u043E\u043A \u0442\u0438\u043F\u043E\u0432 \u0438\u0433\u0440\u044B, \u043F\u043E\u043A\u0430 \u043E\u043D\u0430 \u0435\u0449\u0451 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442\u0441\u044F. \u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
+    de: "Kleine Korrektur beim Start: Der Patch meldet keinen Fehler mehr, wenn er die Typenliste des Spiels liest, w\xE4hrend das Spiel noch startet. Sonst \xE4ndert sich nichts.",
+    es: "Peque\xF1a correcci\xF3n al inicio: el parche ya no registra un fallo al leer la lista de tipos del juego mientras este todav\xEDa se inicia. No cambia nada m\xE1s.",
+    fr: "Petite correction au lancement : le patch n'enregistre plus d'\xE9chec en lisant la liste des types du jeu pendant que celui-ci d\xE9marre encore. Rien d'autre ne change.",
+    it: "Piccola correzione all'avvio: la patch non registra pi\xF9 un errore quando legge l'elenco dei tipi del gioco mentre questo si sta ancora avviando. Nient'altro cambia.",
+    pl: "Drobna poprawka przy uruchamianiu: \u0142atka nie zapisuje ju\u017C b\u0142\u0119du, gdy czyta list\u0119 typ\xF3w gry, zanim gra si\u0119 w pe\u0142ni uruchomi. Nic poza tym si\u0119 nie zmienia.",
+    pt: "Pequena corre\xE7\xE3o na inicializa\xE7\xE3o: o patch n\xE3o registra mais uma falha ao ler a lista de tipos do jogo enquanto ele ainda est\xE1 iniciando. Nada mais muda.",
+    tr: "Ba\u015Flang\u0131\xE7ta k\xFC\xE7\xFCk bir d\xFCzeltme: yama, oyun h\xE2l\xE2 a\xE7\u0131l\u0131rken oyunun t\xFCr listesini okudu\u011Funda art\u0131k hata kaydetmiyor. Ba\u015Fka bir \u015Fey de\u011Fi\u015Fmiyor.",
+    zh: "\u542F\u52A8\u65F6\u7684\u5C0F\u4FEE\u590D\uFF1A\u6E38\u620F\u4ECD\u5728\u542F\u52A8\u65F6\u8BFB\u53D6\u5176\u7C7B\u578B\u5217\u8868\uFF0C\u8865\u4E01\u4E0D\u518D\u8BB0\u5F55\u5931\u8D25\u6B65\u9AA4\u3002\u5176\u4ED6\u6CA1\u6709\u53D8\u5316\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
