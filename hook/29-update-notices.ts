@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "Removes the temporary diagnostic for phones (Xiaomi) where the game's libraries load twice: the cause is found, and the patch already handles it. Nothing else changes.",
-    ru: "Убрана временная диагностика для телефонов (Xiaomi), где библиотеки игры загружаются дважды: причина найдена, патч с ней уже справляется. Больше ничего не меняется.",
-    de: "Entfernt die vorübergehende Diagnose für Handys (Xiaomi), auf denen die Bibliotheken des Spiels doppelt geladen werden: Die Ursache ist gefunden, der Patch kommt bereits damit zurecht. Sonst ändert sich nichts.",
-    es: "Se elimina el diagnóstico temporal para teléfonos (Xiaomi) donde las bibliotecas del juego se cargan dos veces: la causa está encontrada y el parche ya lo resuelve. No cambia nada más.",
-    fr: "Supprime le diagnostic temporaire pour les téléphones (Xiaomi) où les bibliothèques du jeu se chargent deux fois : la cause est trouvée et le patch la gère déjà. Rien d'autre ne change.",
-    it: "Rimuove la diagnostica temporanea per i telefoni (Xiaomi) in cui le librerie del gioco vengono caricate due volte: la causa è stata trovata e la patch la gestisce già. Nient'altro cambia.",
-    pl: "Usunięto tymczasową diagnostykę dla telefonów (Xiaomi), na których biblioteki gry wczytują się dwa razy: przyczyna jest znana, a łatka już sobie z nią radzi. Nic poza tym się nie zmienia.",
-    pt: "Remove o diagnóstico temporário para celulares (Xiaomi) em que as bibliotecas do jogo carregam duas vezes: a causa foi encontrada e o patch já lida com ela. Nada mais muda.",
-    tr: "Oyunun kütüphanelerinin iki kez yüklendiği telefonlar (Xiaomi) için geçici tanılama kaldırıldı: neden bulundu ve yama bunu zaten çözüyor. Başka bir şey değişmiyor.",
-    zh: "移除了针对游戏库会被加载两次的手机（小米）的临时诊断：原因已找到，补丁已能处理。其他没有变化。"
+    en: "A small fix at start: the patch no longer records a failed step when it reads the game's type list while the game is still starting. Nothing else changes.",
+    ru: "Мелкое исправление при запуске: патч больше не записывает сбой, когда читает список типов игры, пока она ещё запускается. Больше ничего не меняется.",
+    de: "Kleine Korrektur beim Start: Der Patch meldet keinen Fehler mehr, wenn er die Typenliste des Spiels liest, während das Spiel noch startet. Sonst ändert sich nichts.",
+    es: "Pequeña corrección al inicio: el parche ya no registra un fallo al leer la lista de tipos del juego mientras este todavía se inicia. No cambia nada más.",
+    fr: "Petite correction au lancement : le patch n'enregistre plus d'échec en lisant la liste des types du jeu pendant que celui-ci démarre encore. Rien d'autre ne change.",
+    it: "Piccola correzione all'avvio: la patch non registra più un errore quando legge l'elenco dei tipi del gioco mentre questo si sta ancora avviando. Nient'altro cambia.",
+    pl: "Drobna poprawka przy uruchamianiu: łatka nie zapisuje już błędu, gdy czyta listę typów gry, zanim gra się w pełni uruchomi. Nic poza tym się nie zmienia.",
+    pt: "Pequena correção na inicialização: o patch não registra mais uma falha ao ler a lista de tipos do jogo enquanto ele ainda está iniciando. Nada mais muda.",
+    tr: "Başlangıçta küçük bir düzeltme: yama, oyun hâlâ açılırken oyunun tür listesini okuduğunda artık hata kaydetmiyor. Başka bir şey değişmiyor.",
+    zh: "启动时的小修复：游戏仍在启动时读取其类型列表，补丁不再记录失败步骤。其他没有变化。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

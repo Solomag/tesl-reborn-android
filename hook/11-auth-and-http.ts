@@ -30,10 +30,25 @@
   const authResult = { new: () => (authResultClass ??= nested(img, "AuthBase", "AuthResult")).new() };
   // The first read of every type (later sections filter img.classes) is
   // timed here, so a start that stops in it shows where.
+  // Unity 2017 has no il2cpp_image_get_class: the bridge lists the types
+  // through Assembly.GetTypes(). Right after il2cpp_init, while UnityMain is
+  // still starting, that faults now and then (Palace: "access violation
+  // accessing 0x10"); a failed read is not cached, and a moment later it
+  // works. Retried here, so the first read succeeds before the sections.
   section("type list", () => {
     log("type list: reading");
-    const at = Date.now(), count = img.classes.length;
-    log(`type list: ${count} types in ${Date.now() - at} ms`);
+    const at = Date.now();
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const count = img.classes.length;
+        log(`type list: ${count} types in ${Date.now() - at} ms${attempt > 1 ? ` (attempt ${attempt})` : ""}`);
+        return;
+      } catch (error) {
+        if (attempt >= 5) throw error;
+        log(`type list: attempt ${attempt} failed (${error}); retrying`);
+        Thread.sleep(0.1);
+      }
+    }
   });
   const BNET_AUTH_UNKNOWN_ACCOUNT = 17;
   function finishAuth(cb: Il2Cpp.Object, code: number) {

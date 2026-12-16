@@ -11,6 +11,13 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.334
+
+- The first read of the game's type list at start sometimes failed on some
+  phones (it ran while the game was still starting) and was read again by
+  the next step. It is now retried for up to half a second, so the start
+  log no longer shows a failed step. Nothing else changes.
+
 ## v4.333 — Stable
 
 - Removes the diagnostic of 331/332: it found why the game's libraries load

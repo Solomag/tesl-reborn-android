@@ -5614,8 +5614,18 @@ Il2Cpp.perform(() => {
   const authResult = { new: () => (authResultClass ?? (authResultClass = nested(img, "AuthBase", "AuthResult"))).new() };
   section("type list", () => {
     log("type list: reading");
-    const at = Date.now(), count = img.classes.length;
-    log(`type list: ${count} types in ${Date.now() - at} ms`);
+    const at = Date.now();
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const count = img.classes.length;
+        log(`type list: ${count} types in ${Date.now() - at} ms${attempt > 1 ? ` (attempt ${attempt})` : ""}`);
+        return;
+      } catch (error) {
+        if (attempt >= 5) throw error;
+        log(`type list: attempt ${attempt} failed (${error}); retrying`);
+        Thread.sleep(0.1);
+      }
+    }
   });
   const BNET_AUTH_UNKNOWN_ACCOUNT = 17;
   function finishAuth(cb, code) {
@@ -13389,16 +13399,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "Removes the temporary diagnostic for phones (Xiaomi) where the game's libraries load twice: the cause is found, and the patch already handles it. Nothing else changes.",
-    ru: "\u0423\u0431\u0440\u0430\u043D\u0430 \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u0430\u044F \u0434\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0430 \u0434\u043B\u044F \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u043E\u0432 (Xiaomi), \u0433\u0434\u0435 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438 \u0438\u0433\u0440\u044B \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u044E\u0442\u0441\u044F \u0434\u0432\u0430\u0436\u0434\u044B: \u043F\u0440\u0438\u0447\u0438\u043D\u0430 \u043D\u0430\u0439\u0434\u0435\u043D\u0430, \u043F\u0430\u0442\u0447 \u0441 \u043D\u0435\u0439 \u0443\u0436\u0435 \u0441\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F. \u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
-    de: "Entfernt die vor\xFCbergehende Diagnose f\xFCr Handys (Xiaomi), auf denen die Bibliotheken des Spiels doppelt geladen werden: Die Ursache ist gefunden, der Patch kommt bereits damit zurecht. Sonst \xE4ndert sich nichts.",
-    es: "Se elimina el diagn\xF3stico temporal para tel\xE9fonos (Xiaomi) donde las bibliotecas del juego se cargan dos veces: la causa est\xE1 encontrada y el parche ya lo resuelve. No cambia nada m\xE1s.",
-    fr: "Supprime le diagnostic temporaire pour les t\xE9l\xE9phones (Xiaomi) o\xF9 les biblioth\xE8ques du jeu se chargent deux fois : la cause est trouv\xE9e et le patch la g\xE8re d\xE9j\xE0. Rien d'autre ne change.",
-    it: "Rimuove la diagnostica temporanea per i telefoni (Xiaomi) in cui le librerie del gioco vengono caricate due volte: la causa \xE8 stata trovata e la patch la gestisce gi\xE0. Nient'altro cambia.",
-    pl: "Usuni\u0119to tymczasow\u0105 diagnostyk\u0119 dla telefon\xF3w (Xiaomi), na kt\xF3rych biblioteki gry wczytuj\u0105 si\u0119 dwa razy: przyczyna jest znana, a \u0142atka ju\u017C sobie z ni\u0105 radzi. Nic poza tym si\u0119 nie zmienia.",
-    pt: "Remove o diagn\xF3stico tempor\xE1rio para celulares (Xiaomi) em que as bibliotecas do jogo carregam duas vezes: a causa foi encontrada e o patch j\xE1 lida com ela. Nada mais muda.",
-    tr: "Oyunun k\xFCt\xFCphanelerinin iki kez y\xFCklendi\u011Fi telefonlar (Xiaomi) i\xE7in ge\xE7ici tan\u0131lama kald\u0131r\u0131ld\u0131: neden bulundu ve yama bunu zaten \xE7\xF6z\xFCyor. Ba\u015Fka bir \u015Fey de\u011Fi\u015Fmiyor.",
-    zh: "\u79FB\u9664\u4E86\u9488\u5BF9\u6E38\u620F\u5E93\u4F1A\u88AB\u52A0\u8F7D\u4E24\u6B21\u7684\u624B\u673A\uFF08\u5C0F\u7C73\uFF09\u7684\u4E34\u65F6\u8BCA\u65AD\uFF1A\u539F\u56E0\u5DF2\u627E\u5230\uFF0C\u8865\u4E01\u5DF2\u80FD\u5904\u7406\u3002\u5176\u4ED6\u6CA1\u6709\u53D8\u5316\u3002"
+    en: "A small fix at start: the patch no longer records a failed step when it reads the game's type list while the game is still starting. Nothing else changes.",
+    ru: "\u041C\u0435\u043B\u043A\u043E\u0435 \u0438\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435: \u043F\u0430\u0442\u0447 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442 \u0441\u0431\u043E\u0439, \u043A\u043E\u0433\u0434\u0430 \u0447\u0438\u0442\u0430\u0435\u0442 \u0441\u043F\u0438\u0441\u043E\u043A \u0442\u0438\u043F\u043E\u0432 \u0438\u0433\u0440\u044B, \u043F\u043E\u043A\u0430 \u043E\u043D\u0430 \u0435\u0449\u0451 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442\u0441\u044F. \u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
+    de: "Kleine Korrektur beim Start: Der Patch meldet keinen Fehler mehr, wenn er die Typenliste des Spiels liest, w\xE4hrend das Spiel noch startet. Sonst \xE4ndert sich nichts.",
+    es: "Peque\xF1a correcci\xF3n al inicio: el parche ya no registra un fallo al leer la lista de tipos del juego mientras este todav\xEDa se inicia. No cambia nada m\xE1s.",
+    fr: "Petite correction au lancement : le patch n'enregistre plus d'\xE9chec en lisant la liste des types du jeu pendant que celui-ci d\xE9marre encore. Rien d'autre ne change.",
+    it: "Piccola correzione all'avvio: la patch non registra pi\xF9 un errore quando legge l'elenco dei tipi del gioco mentre questo si sta ancora avviando. Nient'altro cambia.",
+    pl: "Drobna poprawka przy uruchamianiu: \u0142atka nie zapisuje ju\u017C b\u0142\u0119du, gdy czyta list\u0119 typ\xF3w gry, zanim gra si\u0119 w pe\u0142ni uruchomi. Nic poza tym si\u0119 nie zmienia.",
+    pt: "Pequena corre\xE7\xE3o na inicializa\xE7\xE3o: o patch n\xE3o registra mais uma falha ao ler a lista de tipos do jogo enquanto ele ainda est\xE1 iniciando. Nada mais muda.",
+    tr: "Ba\u015Flang\u0131\xE7ta k\xFC\xE7\xFCk bir d\xFCzeltme: yama, oyun h\xE2l\xE2 a\xE7\u0131l\u0131rken oyunun t\xFCr listesini okudu\u011Funda art\u0131k hata kaydetmiyor. Ba\u015Fka bir \u015Fey de\u011Fi\u015Fmiyor.",
+    zh: "\u542F\u52A8\u65F6\u7684\u5C0F\u4FEE\u590D\uFF1A\u6E38\u620F\u4ECD\u5728\u542F\u52A8\u65F6\u8BFB\u53D6\u5176\u7C7B\u578B\u5217\u8868\uFF0C\u8865\u4E01\u4E0D\u518D\u8BB0\u5F55\u5931\u8D25\u6B65\u9AA4\u3002\u5176\u4ED6\u6CA1\u6709\u53D8\u5316\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
