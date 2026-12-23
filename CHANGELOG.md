@@ -11,6 +11,14 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.335
+
+- Fixes a freeze in French: in a match with the card Call Dragon (*Allié
+  draconique*) the game stopped and closed. The game's own French text of
+  this card has an empty condition, and the text parser went round in it
+  without end. The patch now skips such a condition; the card shows the
+  right text. No other card in any language has this mistake.
+
 ## v4.334
 
 - The first read of the game's type list at start sometimes failed on some

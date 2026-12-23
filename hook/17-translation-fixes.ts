@@ -339,6 +339,36 @@
     });
   });
 
+  // BEGIN android-ui: card-text-guard
+  // A card text may hold conditions, "[if:condition,then,else]". The game
+  // passes what follows the first comma to the same method again; without a
+  // comma that is the whole text, so it calls itself until the game hangs and
+  // closes. The French text of Call Dragon has an empty "[if:]", met as soon
+  // as the card is in a match. Such a condition becomes an empty text here,
+  // before the game reads it, and the rest of the card text is shown as usual.
+  function isEndlessCondition(text: NativePointer): boolean {
+    // Il2CppString: length @0x10, UTF-16 characters @0x14. Checked in place,
+    // this runs for every tag of every card text.
+    if (text.isNull()) return false;
+    const length = text.add(0x10).readS32();
+    if (length < 3 || text.add(0x14).readU32() !== 0x00660069 || text.add(0x18).readU16() !== 0x3a) return false;
+    return !text.add(0x14).readUtf16String(length).includes(",");
+  }
+  section("card text guard", () => {
+    const parse = cls(img, "SPTESL.DynamicTextUtilities").method("RecurseStringDynamicTags");
+    let reported = false;
+    hookAttach(parse.virtualAddress, {
+      // Static, and in Unity 2017 a static method still has an unused first
+      // argument: args[1] is the text.
+      onEnter(args) {
+        if (!isEndlessCondition(args[1])) return;
+        if (!reported) { reported = true; log("card text: skipped a condition without a comma (the game would hang on it)"); }
+        args[1] = Il2Cpp.string("").handle;
+      },
+    });
+  });
+  // END android-ui: card-text-guard
+
   // ---------------------------------------------------------------------
   // A single APK can carry the streaming assets (the OBB of the package) and
   // places where the game expects them on the first start:

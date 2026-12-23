@@ -8097,6 +8097,28 @@ void onLeave (GumInvocationContext * ic) {
       }
     });
   });
+  function isEndlessCondition(text) {
+    if (text.isNull()) return false;
+    const length = text.add(16).readS32();
+    if (length < 3 || text.add(20).readU32() !== 6684777 || text.add(24).readU16() !== 58) return false;
+    return !text.add(20).readUtf16String(length).includes(",");
+  }
+  section("card text guard", () => {
+    const parse = cls(img, "SPTESL.DynamicTextUtilities").method("RecurseStringDynamicTags");
+    let reported = false;
+    hookAttach(parse.virtualAddress, {
+      // Static, and in Unity 2017 a static method still has an unused first
+      // argument: args[1] is the text.
+      onEnter(args) {
+        if (!isEndlessCondition(args[1])) return;
+        if (!reported) {
+          reported = true;
+          log("card text: skipped a condition without a comma (the game would hang on it)");
+        }
+        args[1] = Il2Cpp.string("").handle;
+      }
+    });
+  });
   class ZipReader {
     constructor(path) {
       __publicField(this, "file", null);
@@ -13399,16 +13421,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "A small fix at start: the patch no longer records a failed step when it reads the game's type list while the game is still starting. Nothing else changes.",
-    ru: "\u041C\u0435\u043B\u043A\u043E\u0435 \u0438\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435: \u043F\u0430\u0442\u0447 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442 \u0441\u0431\u043E\u0439, \u043A\u043E\u0433\u0434\u0430 \u0447\u0438\u0442\u0430\u0435\u0442 \u0441\u043F\u0438\u0441\u043E\u043A \u0442\u0438\u043F\u043E\u0432 \u0438\u0433\u0440\u044B, \u043F\u043E\u043A\u0430 \u043E\u043D\u0430 \u0435\u0449\u0451 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442\u0441\u044F. \u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
-    de: "Kleine Korrektur beim Start: Der Patch meldet keinen Fehler mehr, wenn er die Typenliste des Spiels liest, w\xE4hrend das Spiel noch startet. Sonst \xE4ndert sich nichts.",
-    es: "Peque\xF1a correcci\xF3n al inicio: el parche ya no registra un fallo al leer la lista de tipos del juego mientras este todav\xEDa se inicia. No cambia nada m\xE1s.",
-    fr: "Petite correction au lancement : le patch n'enregistre plus d'\xE9chec en lisant la liste des types du jeu pendant que celui-ci d\xE9marre encore. Rien d'autre ne change.",
-    it: "Piccola correzione all'avvio: la patch non registra pi\xF9 un errore quando legge l'elenco dei tipi del gioco mentre questo si sta ancora avviando. Nient'altro cambia.",
-    pl: "Drobna poprawka przy uruchamianiu: \u0142atka nie zapisuje ju\u017C b\u0142\u0119du, gdy czyta list\u0119 typ\xF3w gry, zanim gra si\u0119 w pe\u0142ni uruchomi. Nic poza tym si\u0119 nie zmienia.",
-    pt: "Pequena corre\xE7\xE3o na inicializa\xE7\xE3o: o patch n\xE3o registra mais uma falha ao ler a lista de tipos do jogo enquanto ele ainda est\xE1 iniciando. Nada mais muda.",
-    tr: "Ba\u015Flang\u0131\xE7ta k\xFC\xE7\xFCk bir d\xFCzeltme: yama, oyun h\xE2l\xE2 a\xE7\u0131l\u0131rken oyunun t\xFCr listesini okudu\u011Funda art\u0131k hata kaydetmiyor. Ba\u015Fka bir \u015Fey de\u011Fi\u015Fmiyor.",
-    zh: "\u542F\u52A8\u65F6\u7684\u5C0F\u4FEE\u590D\uFF1A\u6E38\u620F\u4ECD\u5728\u542F\u52A8\u65F6\u8BFB\u53D6\u5176\u7C7B\u578B\u5217\u8868\uFF0C\u8865\u4E01\u4E0D\u518D\u8BB0\u5F55\u5931\u8D25\u6B65\u9AA4\u3002\u5176\u4ED6\u6CA1\u6709\u53D8\u5316\u3002"
+    en: "Fixes a crash in French: the game froze and closed when the card Call Dragon (Alli\xE9 draconique) was in a match. Nothing else changes.",
+    ru: "\u0418\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D \u0432\u044B\u043B\u0435\u0442 \u043D\u0430 \u0444\u0440\u0430\u043D\u0446\u0443\u0437\u0441\u043A\u043E\u043C \u044F\u0437\u044B\u043A\u0435: \u0438\u0433\u0440\u0430 \u0437\u0430\u0432\u0438\u0441\u0430\u043B\u0430 \u0438 \u0437\u0430\u043A\u0440\u044B\u0432\u0430\u043B\u0430\u0441\u044C, \u043A\u043E\u0433\u0434\u0430 \u0432 \u043C\u0430\u0442\u0447\u0435 \u0431\u044B\u043B\u0430 \u043A\u0430\u0440\u0442\u0430 \xABAlli\xE9 draconique\xBB (Call Dragon). \u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
+    de: "Behebt einen Absturz auf Franz\xF6sisch: Das Spiel fror ein und schloss sich, wenn die Karte \u201EAlli\xE9 draconique\u201C (Call Dragon) in einer Partie war. Sonst \xE4ndert sich nichts.",
+    es: "Corrige un cierre en franc\xE9s: el juego se congelaba y se cerraba cuando la carta \xABAlli\xE9 draconique\xBB (Call Dragon) estaba en una partida. No cambia nada m\xE1s.",
+    fr: "Corrige un plantage en fran\xE7ais : le jeu se figeait et se fermait quand la carte Alli\xE9 draconique \xE9tait dans une partie. Rien d'autre ne change.",
+    it: "Corregge un arresto in francese: il gioco si bloccava e si chiudeva quando la carta \xABAlli\xE9 draconique\xBB (Call Dragon) era in una partita. Nient'altro cambia.",
+    pl: "Naprawia awari\u0119 w j\u0119zyku francuskim: gra zawiesza\u0142a si\u0119 i zamyka\u0142a, gdy w meczu by\u0142a karta \u201EAlli\xE9 draconique\u201D (Call Dragon). Nic poza tym si\u0119 nie zmienia.",
+    pt: "Corrige uma falha em franc\xEAs: o jogo travava e fechava quando a carta \u201CAlli\xE9 draconique\u201D (Call Dragon) estava em uma partida. Nada mais muda.",
+    tr: "Frans\u0131zcadaki bir \xE7\xF6kmeyi d\xFCzeltir: ma\xE7ta \u201CAlli\xE9 draconique\u201D (Call Dragon) kart\u0131 oldu\u011Funda oyun donup kapan\u0131yordu. Ba\u015Fka bir \u015Fey de\u011Fi\u015Fmiyor.",
+    zh: "\u4FEE\u590D\u6CD5\u8BED\u4E0B\u7684\u5D29\u6E83\uFF1A\u5BF9\u5C40\u4E2D\u51FA\u73B0\u5361\u724C\u201CAlli\xE9 draconique\u201D\uFF08Call Dragon\uFF09\u65F6\uFF0C\u6E38\u620F\u4F1A\u5361\u6B7B\u5E76\u5173\u95ED\u3002\u5176\u4ED6\u6CA1\u6709\u53D8\u5316\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

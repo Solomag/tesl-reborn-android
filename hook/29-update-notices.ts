@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "A small fix at start: the patch no longer records a failed step when it reads the game's type list while the game is still starting. Nothing else changes.",
-    ru: "Мелкое исправление при запуске: патч больше не записывает сбой, когда читает список типов игры, пока она ещё запускается. Больше ничего не меняется.",
-    de: "Kleine Korrektur beim Start: Der Patch meldet keinen Fehler mehr, wenn er die Typenliste des Spiels liest, während das Spiel noch startet. Sonst ändert sich nichts.",
-    es: "Pequeña corrección al inicio: el parche ya no registra un fallo al leer la lista de tipos del juego mientras este todavía se inicia. No cambia nada más.",
-    fr: "Petite correction au lancement : le patch n'enregistre plus d'échec en lisant la liste des types du jeu pendant que celui-ci démarre encore. Rien d'autre ne change.",
-    it: "Piccola correzione all'avvio: la patch non registra più un errore quando legge l'elenco dei tipi del gioco mentre questo si sta ancora avviando. Nient'altro cambia.",
-    pl: "Drobna poprawka przy uruchamianiu: łatka nie zapisuje już błędu, gdy czyta listę typów gry, zanim gra się w pełni uruchomi. Nic poza tym się nie zmienia.",
-    pt: "Pequena correção na inicialização: o patch não registra mais uma falha ao ler a lista de tipos do jogo enquanto ele ainda está iniciando. Nada mais muda.",
-    tr: "Başlangıçta küçük bir düzeltme: yama, oyun hâlâ açılırken oyunun tür listesini okuduğunda artık hata kaydetmiyor. Başka bir şey değişmiyor.",
-    zh: "启动时的小修复：游戏仍在启动时读取其类型列表，补丁不再记录失败步骤。其他没有变化。"
+    en: "Fixes a crash in French: the game froze and closed when the card Call Dragon (Allié draconique) was in a match. Nothing else changes.",
+    ru: "Исправлен вылет на французском языке: игра зависала и закрывалась, когда в матче была карта «Allié draconique» (Call Dragon). Больше ничего не меняется.",
+    de: "Behebt einen Absturz auf Französisch: Das Spiel fror ein und schloss sich, wenn die Karte „Allié draconique“ (Call Dragon) in einer Partie war. Sonst ändert sich nichts.",
+    es: "Corrige un cierre en francés: el juego se congelaba y se cerraba cuando la carta «Allié draconique» (Call Dragon) estaba en una partida. No cambia nada más.",
+    fr: "Corrige un plantage en français : le jeu se figeait et se fermait quand la carte Allié draconique était dans une partie. Rien d'autre ne change.",
+    it: "Corregge un arresto in francese: il gioco si bloccava e si chiudeva quando la carta «Allié draconique» (Call Dragon) era in una partita. Nient'altro cambia.",
+    pl: "Naprawia awarię w języku francuskim: gra zawieszała się i zamykała, gdy w meczu była karta „Allié draconique” (Call Dragon). Nic poza tym się nie zmienia.",
+    pt: "Corrige uma falha em francês: o jogo travava e fechava quando a carta “Allié draconique” (Call Dragon) estava em uma partida. Nada mais muda.",
+    tr: "Fransızcadaki bir çökmeyi düzeltir: maçta “Allié draconique” (Call Dragon) kartı olduğunda oyun donup kapanıyordu. Başka bir şey değişmiyor.",
+    zh: "修复法语下的崩溃：对局中出现卡牌“Allié draconique”（Call Dragon）时，游戏会卡死并关闭。其他没有变化。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
