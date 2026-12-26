@@ -13421,16 +13421,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "Strengthens the connection to the game server: the app now verifies the server's security certificate, so your login can no longer be intercepted on an untrusted network. Nothing else changes.",
-    ru: "\u0423\u0441\u0438\u043B\u0435\u043D\u043E \u0441\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u0435 \u0441 \u0441\u0435\u0440\u0432\u0435\u0440\u043E\u043C \u0438\u0433\u0440\u044B: \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0442\u0435\u043F\u0435\u0440\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u044F\u0435\u0442 \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u043A\u0430\u0442 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438 \u0441\u0435\u0440\u0432\u0435\u0440\u0430, \u043F\u043E\u044D\u0442\u043E\u043C\u0443 \u0432\u0430\u0448 \u0432\u0445\u043E\u0434 \u043D\u0435\u043B\u044C\u0437\u044F \u043F\u0435\u0440\u0435\u0445\u0432\u0430\u0442\u0438\u0442\u044C \u0432 \u043D\u0435\u0434\u043E\u0432\u0435\u0440\u0435\u043D\u043D\u043E\u0439 \u0441\u0435\u0442\u0438. \u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
-    de: "St\xE4rkt die Verbindung zum Spielserver: Die App pr\xFCft jetzt das Sicherheitszertifikat des Servers, sodass Ihr Login in einem nicht vertrauensw\xFCrdigen Netzwerk nicht mehr abgefangen werden kann. Sonst \xE4ndert sich nichts.",
-    es: "Refuerza la conexi\xF3n con el servidor del juego: la aplicaci\xF3n ahora verifica el certificado de seguridad del servidor, de modo que tu inicio de sesi\xF3n ya no puede interceptarse en una red no confiable. No cambia nada m\xE1s.",
-    fr: "Renforce la connexion au serveur du jeu : l'application v\xE9rifie d\xE9sormais le certificat de s\xE9curit\xE9 du serveur, de sorte que votre connexion ne peut plus \xEAtre intercept\xE9e sur un r\xE9seau non fiable. Rien d'autre ne change.",
-    it: "Rafforza la connessione al server di gioco: l'app ora verifica il certificato di sicurezza del server, cos\xEC il tuo accesso non pu\xF2 pi\xF9 essere intercettato su una rete non attendibile. Nient'altro cambia.",
-    pl: "Wzmacnia po\u0142\u0105czenie z serwerem gry: aplikacja sprawdza teraz certyfikat bezpiecze\u0144stwa serwera, dzi\u0119ki czemu Twoje logowanie nie mo\u017Ce ju\u017C zosta\u0107 przechwycone w niezaufanej sieci. Nic poza tym si\u0119 nie zmienia.",
-    pt: "Refor\xE7a a conex\xE3o com o servidor do jogo: o aplicativo agora verifica o certificado de seguran\xE7a do servidor, de modo que seu login n\xE3o pode mais ser interceptado em uma rede n\xE3o confi\xE1vel. Nada mais muda.",
-    tr: "Oyun sunucusuna ba\u011Flant\u0131y\u0131 g\xFC\xE7lendirir: uygulama art\u0131k sunucunun g\xFCvenlik sertifikas\u0131n\u0131 do\u011Fruluyor, b\xF6ylece oturum a\xE7ma bilgileriniz g\xFCvenilmeyen bir a\u011Fda art\u0131k ele ge\xE7irilemez. Ba\u015Fka bir \u015Fey de\u011Fi\u015Fmiyor.",
-    zh: "\u52A0\u5F3A\u4E0E\u6E38\u620F\u670D\u52A1\u5668\u7684\u8FDE\u63A5\uFF1A\u5E94\u7528\u73B0\u5728\u4F1A\u9A8C\u8BC1\u670D\u52A1\u5668\u7684\u5B89\u5168\u8BC1\u4E66\uFF0C\u56E0\u6B64\u5728\u4E0D\u53D7\u4FE1\u4EFB\u7684\u7F51\u7EDC\u4E0A\u60A8\u7684\u767B\u5F55\u4FE1\u606F\u4E0D\u4F1A\u518D\u88AB\u622A\u83B7\u3002\u5176\u4ED6\u6CA1\u6709\u53D8\u5316\u3002"
+    en: "Fixes a connection problem from a recent test update, so the game can reach the server again.",
+    ru: "\u0418\u0441\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0442 \u043F\u0440\u043E\u0431\u043B\u0435\u043C\u0443 \u0441 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435\u043C \u0438\u0437 \u043D\u0435\u0434\u0430\u0432\u043D\u0435\u0433\u043E \u0442\u0435\u0441\u0442\u043E\u0432\u043E\u0433\u043E \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F \u2014 \u0438\u0433\u0440\u0430 \u0441\u043D\u043E\u0432\u0430 \u0441\u0432\u044F\u0437\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u0441 \u0441\u0435\u0440\u0432\u0435\u0440\u043E\u043C.",
+    de: "Behebt ein Verbindungsproblem aus einem k\xFCrzlichen Test-Update, sodass das Spiel den Server wieder erreicht.",
+    es: "Corrige un problema de conexi\xF3n de una actualizaci\xF3n de prueba reciente, para que el juego vuelva a conectar con el servidor.",
+    fr: "Corrige un probl\xE8me de connexion d'une r\xE9cente mise \xE0 jour de test, afin que le jeu puisse de nouveau joindre le serveur.",
+    it: "Corregge un problema di connessione di un recente aggiornamento di prova, cos\xEC il gioco torna a raggiungere il server.",
+    pl: "Naprawia problem z po\u0142\u0105czeniem z niedawnej aktualizacji testowej, dzi\u0119ki czemu gra zn\xF3w \u0142\u0105czy si\u0119 z serwerem.",
+    pt: "Corrige um problema de conex\xE3o de uma atualiza\xE7\xE3o de teste recente, para o jogo voltar a alcan\xE7ar o servidor.",
+    tr: "Son test g\xFCncellemesindeki bir ba\u011Flant\u0131 sorununu giderir; oyun sunucuya yeniden ba\u011Flanabilir.",
+    zh: "\u4FEE\u590D\u4E86\u6700\u8FD1\u4E00\u6B21\u6D4B\u8BD5\u66F4\u65B0\u4E2D\u7684\u8FDE\u63A5\u95EE\u9898\uFF0C\u6E38\u620F\u53EF\u4EE5\u91CD\u65B0\u8FDE\u63A5\u5230\u670D\u52A1\u5668\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
@@ -15519,111 +15519,6 @@ ${stack}`);
     hookAttach(entry.virtualAddress, { onEnter(args) {
       log(`login: sign-in subroutine, cancellationAllowed=${args[0].toInt32() & 1}`);
     } });
-  });
-  section("TLS certificate verification", () => {
-    const ENFORCE = true;
-    const verifyer = cls(img, "Org.BouncyCastle.Crypto.Tls.AlwaysValidVerifyer");
-    function hostMatches(host, pattern) {
-      host = String(host).toLowerCase().replace(/\.$/, "");
-      pattern = String(pattern).toLowerCase().replace(/\.$/, "");
-      if (!host || !pattern) return false;
-      if (pattern.indexOf("*") < 0) return host === pattern;
-      if (!pattern.startsWith("*.")) return false;
-      const rest = pattern.slice(1);
-      const dot = host.indexOf(".");
-      if (dot < 0) return false;
-      return host.slice(dot) === rest && host.slice(0, dot).length > 0;
-    }
-    function il2cppBytesToJava(arr) {
-      const len = arr.length;
-      const buf = arr.elements.readByteArray(len);
-      const view = new Int8Array(buf);
-      const js = new Array(len);
-      for (let i = 0; i < len; i++) js[i] = view[i];
-      return Java.array("byte", js);
-    }
-    verifyer.method("IsValid").implementation = function(targetUri, certs) {
-      let host = "?";
-      try {
-        host = String(targetUri.method("get_Host").invoke());
-      } catch (_) {
-      }
-      let ok = false, reason = "";
-      try {
-        if (typeof Java === "undefined" || !Java.available) {
-          reason = "Java runtime unavailable";
-        } else if (!certs || certs.length < 1) {
-          reason = "empty certificate chain";
-        } else {
-          Java.perform(() => {
-            const CertificateFactory = Java.use("java.security.cert.CertificateFactory");
-            const ByteArrayInputStream = Java.use("java.io.ByteArrayInputStream");
-            const TrustManagerFactory = Java.use("javax.net.ssl.TrustManagerFactory");
-            const X509TrustManager = Java.use("javax.net.ssl.X509TrustManager");
-            const X509Certificate = Java.use("java.security.cert.X509Certificate");
-            const KeyStore = Java.use("java.security.KeyStore");
-            const Integer = Java.use("java.lang.Integer");
-            const cf = CertificateFactory.getInstance("X.509");
-            const n = certs.length;
-            const chain = [];
-            for (let i = 0; i < n; i++) {
-              const der = certs.get(i).method("GetDerEncoded").invoke();
-              const bais = ByteArrayInputStream.$new(il2cppBytesToJava(der));
-              chain.push(Java.cast(cf.generateCertificate(bais), X509Certificate));
-            }
-            const javaChain = Java.array("java.security.cert.X509Certificate", chain);
-            const tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            tmf.init.overload("java.security.KeyStore").call(tmf, Java.cast(null, KeyStore));
-            const tms = tmf.getTrustManagers();
-            let x509tm = null;
-            for (let i = 0; i < tms.length; i++) {
-              try {
-                x509tm = Java.cast(tms[i], X509TrustManager);
-                break;
-              } catch (_) {
-              }
-            }
-            if (!x509tm) {
-              reason = "no system X509 trust manager";
-              return;
-            }
-            x509tm.checkServerTrusted(javaChain, "GENERIC");
-            const leaf = chain[0];
-            let names = [], sawDns = false;
-            try {
-              const sans = leaf.getSubjectAlternativeNames();
-              if (sans) {
-                const it = sans.iterator();
-                while (it.hasNext()) {
-                  const entry = Java.cast(it.next(), Java.use("java.util.List"));
-                  const type = Java.cast(entry.get(0), Integer).intValue();
-                  if (type === 2) {
-                    sawDns = true;
-                    names.push(String(entry.get(1)));
-                  }
-                }
-              }
-            } catch (_) {
-            }
-            if (!sawDns) {
-              const dn = String(leaf.getSubjectX500Principal().getName());
-              const m = dn.match(/CN=([^,]+)/i);
-              if (m) names.push(m[1]);
-            }
-            ok = names.some((p) => hostMatches(host, p));
-            if (!ok) reason = `hostname ${host} not in [${names.join(", ")}]`;
-          });
-        }
-      } catch (e) {
-        reason = `check failed: ${e}`;
-      }
-      if (!ok) {
-        log(`TLS: REJECT ${host} (${reason})${ENFORCE ? "" : " [log-only, allowing]"}`);
-        return ENFORCE ? false : true;
-      }
-      return true;
-    };
-    log("TLS certificate verification installed (system trust store + hostname)");
   });
   startWatchdog.done();
 });

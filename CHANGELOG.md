@@ -11,14 +11,13 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
-## v4.336
+## v4.337
 
-- Strengthens the connection to the game server. The app now checks the
-  server's security certificate against the device's trusted authorities
-  and the server's name, the way a browser does. Before, any certificate
-  was accepted, so on an untrusted network (for example public Wi-Fi) a
-  man-in-the-middle could read your login and session. Now such a
-  connection is refused. A normal connection to the game is unaffected.
+- Reverts the test-only v4.336, which could stop the game connecting to
+  the server. That patch added a check of the server's security
+  certificate, but the check could not run on this player and refused
+  every connection. It is pulled while it is reworked, and will return.
+  If the game could not reach the server, it works again now.
 
 ## v4.335 — Stable
 

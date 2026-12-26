@@ -4,10 +4,10 @@
   "loaderApi": 1,
   "gameVersionCode": 11009,
   "abi": "arm64-v8a",
-  "revision": 336,
-  "version": "android-336-tls-verify",
-  "bytes": 678815,
-  "sha256": "a8530d31d69669d497562ab3a2a5a626e0267f9f139dc929d037d7221d77724a",
+  "revision": 337,
+  "version": "android-337-revert-tls-verify",
+  "bytes": 672828,
+  "sha256": "cda6d70adef7236bd4e41e198b1a363bdee3889684bef74c09b35380551e7f31",
   "resources": [
     {
       "name": "people.json",
@@ -20,5 +20,5 @@
       "bytes": 748977
     }
   ],
-  "sourceSha256": "db4d0958bd0f6a60d0ea37724b07be2049fa19300db1293c6cb0e4ba47ca7262"
+  "sourceSha256": "4380b7bf367f1a4e660dda67c84c64a4d03cd97dbc3d9f94d73e81a009b6458e"
 }

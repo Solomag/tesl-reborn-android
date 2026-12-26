@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "Strengthens the connection to the game server: the app now verifies the server's security certificate, so your login can no longer be intercepted on an untrusted network. Nothing else changes.",
-    ru: "Усилено соединение с сервером игры: приложение теперь проверяет сертификат безопасности сервера, поэтому ваш вход нельзя перехватить в недоверенной сети. Больше ничего не меняется.",
-    de: "Stärkt die Verbindung zum Spielserver: Die App prüft jetzt das Sicherheitszertifikat des Servers, sodass Ihr Login in einem nicht vertrauenswürdigen Netzwerk nicht mehr abgefangen werden kann. Sonst ändert sich nichts.",
-    es: "Refuerza la conexión con el servidor del juego: la aplicación ahora verifica el certificado de seguridad del servidor, de modo que tu inicio de sesión ya no puede interceptarse en una red no confiable. No cambia nada más.",
-    fr: "Renforce la connexion au serveur du jeu : l'application vérifie désormais le certificat de sécurité du serveur, de sorte que votre connexion ne peut plus être interceptée sur un réseau non fiable. Rien d'autre ne change.",
-    it: "Rafforza la connessione al server di gioco: l'app ora verifica il certificato di sicurezza del server, così il tuo accesso non può più essere intercettato su una rete non attendibile. Nient'altro cambia.",
-    pl: "Wzmacnia połączenie z serwerem gry: aplikacja sprawdza teraz certyfikat bezpieczeństwa serwera, dzięki czemu Twoje logowanie nie może już zostać przechwycone w niezaufanej sieci. Nic poza tym się nie zmienia.",
-    pt: "Reforça a conexão com o servidor do jogo: o aplicativo agora verifica o certificado de segurança do servidor, de modo que seu login não pode mais ser interceptado em uma rede não confiável. Nada mais muda.",
-    tr: "Oyun sunucusuna bağlantıyı güçlendirir: uygulama artık sunucunun güvenlik sertifikasını doğruluyor, böylece oturum açma bilgileriniz güvenilmeyen bir ağda artık ele geçirilemez. Başka bir şey değişmiyor.",
-    zh: "加强与游戏服务器的连接：应用现在会验证服务器的安全证书，因此在不受信任的网络上您的登录信息不会再被截获。其他没有变化。"
+    en: "Fixes a connection problem from a recent test update, so the game can reach the server again.",
+    ru: "Исправляет проблему с подключением из недавнего тестового обновления — игра снова связывается с сервером.",
+    de: "Behebt ein Verbindungsproblem aus einem kürzlichen Test-Update, sodass das Spiel den Server wieder erreicht.",
+    es: "Corrige un problema de conexión de una actualización de prueba reciente, para que el juego vuelva a conectar con el servidor.",
+    fr: "Corrige un problème de connexion d'une récente mise à jour de test, afin que le jeu puisse de nouveau joindre le serveur.",
+    it: "Corregge un problema di connessione di un recente aggiornamento di prova, così il gioco torna a raggiungere il server.",
+    pl: "Naprawia problem z połączeniem z niedawnej aktualizacji testowej, dzięki czemu gra znów łączy się z serwerem.",
+    pt: "Corrige um problema de conexão de uma atualização de teste recente, para o jogo voltar a alcançar o servidor.",
+    tr: "Son test güncellemesindeki bir bağlantı sorununu giderir; oyun sunucuya yeniden bağlanabilir.",
+    zh: "修复了最近一次测试更新中的连接问题，游戏可以重新连接到服务器。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
