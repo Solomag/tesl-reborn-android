@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "Fixes a crash in French: the game froze and closed when the card Call Dragon (Allié draconique) was in a match. Nothing else changes.",
-    ru: "Исправлен вылет на французском языке: игра зависала и закрывалась, когда в матче была карта «Allié draconique» (Call Dragon). Больше ничего не меняется.",
-    de: "Behebt einen Absturz auf Französisch: Das Spiel fror ein und schloss sich, wenn die Karte „Allié draconique“ (Call Dragon) in einer Partie war. Sonst ändert sich nichts.",
-    es: "Corrige un cierre en francés: el juego se congelaba y se cerraba cuando la carta «Allié draconique» (Call Dragon) estaba en una partida. No cambia nada más.",
-    fr: "Corrige un plantage en français : le jeu se figeait et se fermait quand la carte Allié draconique était dans une partie. Rien d'autre ne change.",
-    it: "Corregge un arresto in francese: il gioco si bloccava e si chiudeva quando la carta «Allié draconique» (Call Dragon) era in una partita. Nient'altro cambia.",
-    pl: "Naprawia awarię w języku francuskim: gra zawieszała się i zamykała, gdy w meczu była karta „Allié draconique” (Call Dragon). Nic poza tym się nie zmienia.",
-    pt: "Corrige uma falha em francês: o jogo travava e fechava quando a carta “Allié draconique” (Call Dragon) estava em uma partida. Nada mais muda.",
-    tr: "Fransızcadaki bir çökmeyi düzeltir: maçta “Allié draconique” (Call Dragon) kartı olduğunda oyun donup kapanıyordu. Başka bir şey değişmiyor.",
-    zh: "修复法语下的崩溃：对局中出现卡牌“Allié draconique”（Call Dragon）时，游戏会卡死并关闭。其他没有变化。"
+    en: "Strengthens the connection to the game server: the app now verifies the server's security certificate, so your login can no longer be intercepted on an untrusted network. Nothing else changes.",
+    ru: "Усилено соединение с сервером игры: приложение теперь проверяет сертификат безопасности сервера, поэтому ваш вход нельзя перехватить в недоверенной сети. Больше ничего не меняется.",
+    de: "Stärkt die Verbindung zum Spielserver: Die App prüft jetzt das Sicherheitszertifikat des Servers, sodass Ihr Login in einem nicht vertrauenswürdigen Netzwerk nicht mehr abgefangen werden kann. Sonst ändert sich nichts.",
+    es: "Refuerza la conexión con el servidor del juego: la aplicación ahora verifica el certificado de seguridad del servidor, de modo que tu inicio de sesión ya no puede interceptarse en una red no confiable. No cambia nada más.",
+    fr: "Renforce la connexion au serveur du jeu : l'application vérifie désormais le certificat de sécurité du serveur, de sorte que votre connexion ne peut plus être interceptée sur un réseau non fiable. Rien d'autre ne change.",
+    it: "Rafforza la connessione al server di gioco: l'app ora verifica il certificato di sicurezza del server, così il tuo accesso non può più essere intercettato su una rete non attendibile. Nient'altro cambia.",
+    pl: "Wzmacnia połączenie z serwerem gry: aplikacja sprawdza teraz certyfikat bezpieczeństwa serwera, dzięki czemu Twoje logowanie nie może już zostać przechwycone w niezaufanej sieci. Nic poza tym się nie zmienia.",
+    pt: "Reforça a conexão com o servidor do jogo: o aplicativo agora verifica o certificado de segurança do servidor, de modo que seu login não pode mais ser interceptado em uma rede não confiável. Nada mais muda.",
+    tr: "Oyun sunucusuna bağlantıyı güçlendirir: uygulama artık sunucunun güvenlik sertifikasını doğruluyor, böylece oturum açma bilgileriniz güvenilmeyen bir ağda artık ele geçirilemez. Başka bir şey değişmiyor.",
+    zh: "加强与游戏服务器的连接：应用现在会验证服务器的安全证书，因此在不受信任的网络上您的登录信息不会再被截获。其他没有变化。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
