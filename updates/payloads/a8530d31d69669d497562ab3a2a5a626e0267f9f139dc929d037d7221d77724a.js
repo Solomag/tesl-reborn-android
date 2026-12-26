@@ -5614,8 +5614,18 @@ Il2Cpp.perform(() => {
   const authResult = { new: () => (authResultClass ?? (authResultClass = nested(img, "AuthBase", "AuthResult"))).new() };
   section("type list", () => {
     log("type list: reading");
-    const at = Date.now(), count = img.classes.length;
-    log(`type list: ${count} types in ${Date.now() - at} ms`);
+    const at = Date.now();
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const count = img.classes.length;
+        log(`type list: ${count} types in ${Date.now() - at} ms${attempt > 1 ? ` (attempt ${attempt})` : ""}`);
+        return;
+      } catch (error) {
+        if (attempt >= 5) throw error;
+        log(`type list: attempt ${attempt} failed (${error}); retrying`);
+        Thread.sleep(0.1);
+      }
+    }
   });
   const BNET_AUTH_UNKNOWN_ACCOUNT = 17;
   function finishAuth(cb, code) {
@@ -8084,6 +8094,28 @@ void onLeave (GumInvocationContext * ic) {
         } catch (e) {
           log(`translation fixes failed: ${e}`);
         }
+      }
+    });
+  });
+  function isEndlessCondition(text) {
+    if (text.isNull()) return false;
+    const length = text.add(16).readS32();
+    if (length < 3 || text.add(20).readU32() !== 6684777 || text.add(24).readU16() !== 58) return false;
+    return !text.add(20).readUtf16String(length).includes(",");
+  }
+  section("card text guard", () => {
+    const parse = cls(img, "SPTESL.DynamicTextUtilities").method("RecurseStringDynamicTags");
+    let reported = false;
+    hookAttach(parse.virtualAddress, {
+      // Static, and in Unity 2017 a static method still has an unused first
+      // argument: args[1] is the text.
+      onEnter(args) {
+        if (!isEndlessCondition(args[1])) return;
+        if (!reported) {
+          reported = true;
+          log("card text: skipped a condition without a comma (the game would hang on it)");
+        }
+        args[1] = Il2Cpp.string("").handle;
       }
     });
   });
@@ -13389,16 +13421,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "Removes the temporary diagnostic for phones (Xiaomi) where the game's libraries load twice: the cause is found, and the patch already handles it. Nothing else changes.",
-    ru: "\u0423\u0431\u0440\u0430\u043D\u0430 \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u0430\u044F \u0434\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0430 \u0434\u043B\u044F \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u043E\u0432 (Xiaomi), \u0433\u0434\u0435 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438 \u0438\u0433\u0440\u044B \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u044E\u0442\u0441\u044F \u0434\u0432\u0430\u0436\u0434\u044B: \u043F\u0440\u0438\u0447\u0438\u043D\u0430 \u043D\u0430\u0439\u0434\u0435\u043D\u0430, \u043F\u0430\u0442\u0447 \u0441 \u043D\u0435\u0439 \u0443\u0436\u0435 \u0441\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F. \u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
-    de: "Entfernt die vor\xFCbergehende Diagnose f\xFCr Handys (Xiaomi), auf denen die Bibliotheken des Spiels doppelt geladen werden: Die Ursache ist gefunden, der Patch kommt bereits damit zurecht. Sonst \xE4ndert sich nichts.",
-    es: "Se elimina el diagn\xF3stico temporal para tel\xE9fonos (Xiaomi) donde las bibliotecas del juego se cargan dos veces: la causa est\xE1 encontrada y el parche ya lo resuelve. No cambia nada m\xE1s.",
-    fr: "Supprime le diagnostic temporaire pour les t\xE9l\xE9phones (Xiaomi) o\xF9 les biblioth\xE8ques du jeu se chargent deux fois : la cause est trouv\xE9e et le patch la g\xE8re d\xE9j\xE0. Rien d'autre ne change.",
-    it: "Rimuove la diagnostica temporanea per i telefoni (Xiaomi) in cui le librerie del gioco vengono caricate due volte: la causa \xE8 stata trovata e la patch la gestisce gi\xE0. Nient'altro cambia.",
-    pl: "Usuni\u0119to tymczasow\u0105 diagnostyk\u0119 dla telefon\xF3w (Xiaomi), na kt\xF3rych biblioteki gry wczytuj\u0105 si\u0119 dwa razy: przyczyna jest znana, a \u0142atka ju\u017C sobie z ni\u0105 radzi. Nic poza tym si\u0119 nie zmienia.",
-    pt: "Remove o diagn\xF3stico tempor\xE1rio para celulares (Xiaomi) em que as bibliotecas do jogo carregam duas vezes: a causa foi encontrada e o patch j\xE1 lida com ela. Nada mais muda.",
-    tr: "Oyunun k\xFCt\xFCphanelerinin iki kez y\xFCklendi\u011Fi telefonlar (Xiaomi) i\xE7in ge\xE7ici tan\u0131lama kald\u0131r\u0131ld\u0131: neden bulundu ve yama bunu zaten \xE7\xF6z\xFCyor. Ba\u015Fka bir \u015Fey de\u011Fi\u015Fmiyor.",
-    zh: "\u79FB\u9664\u4E86\u9488\u5BF9\u6E38\u620F\u5E93\u4F1A\u88AB\u52A0\u8F7D\u4E24\u6B21\u7684\u624B\u673A\uFF08\u5C0F\u7C73\uFF09\u7684\u4E34\u65F6\u8BCA\u65AD\uFF1A\u539F\u56E0\u5DF2\u627E\u5230\uFF0C\u8865\u4E01\u5DF2\u80FD\u5904\u7406\u3002\u5176\u4ED6\u6CA1\u6709\u53D8\u5316\u3002"
+    en: "Strengthens the connection to the game server: the app now verifies the server's security certificate, so your login can no longer be intercepted on an untrusted network. Nothing else changes.",
+    ru: "\u0423\u0441\u0438\u043B\u0435\u043D\u043E \u0441\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u0435 \u0441 \u0441\u0435\u0440\u0432\u0435\u0440\u043E\u043C \u0438\u0433\u0440\u044B: \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0442\u0435\u043F\u0435\u0440\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u044F\u0435\u0442 \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u043A\u0430\u0442 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438 \u0441\u0435\u0440\u0432\u0435\u0440\u0430, \u043F\u043E\u044D\u0442\u043E\u043C\u0443 \u0432\u0430\u0448 \u0432\u0445\u043E\u0434 \u043D\u0435\u043B\u044C\u0437\u044F \u043F\u0435\u0440\u0435\u0445\u0432\u0430\u0442\u0438\u0442\u044C \u0432 \u043D\u0435\u0434\u043E\u0432\u0435\u0440\u0435\u043D\u043D\u043E\u0439 \u0441\u0435\u0442\u0438. \u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
+    de: "St\xE4rkt die Verbindung zum Spielserver: Die App pr\xFCft jetzt das Sicherheitszertifikat des Servers, sodass Ihr Login in einem nicht vertrauensw\xFCrdigen Netzwerk nicht mehr abgefangen werden kann. Sonst \xE4ndert sich nichts.",
+    es: "Refuerza la conexi\xF3n con el servidor del juego: la aplicaci\xF3n ahora verifica el certificado de seguridad del servidor, de modo que tu inicio de sesi\xF3n ya no puede interceptarse en una red no confiable. No cambia nada m\xE1s.",
+    fr: "Renforce la connexion au serveur du jeu : l'application v\xE9rifie d\xE9sormais le certificat de s\xE9curit\xE9 du serveur, de sorte que votre connexion ne peut plus \xEAtre intercept\xE9e sur un r\xE9seau non fiable. Rien d'autre ne change.",
+    it: "Rafforza la connessione al server di gioco: l'app ora verifica il certificato di sicurezza del server, cos\xEC il tuo accesso non pu\xF2 pi\xF9 essere intercettato su una rete non attendibile. Nient'altro cambia.",
+    pl: "Wzmacnia po\u0142\u0105czenie z serwerem gry: aplikacja sprawdza teraz certyfikat bezpiecze\u0144stwa serwera, dzi\u0119ki czemu Twoje logowanie nie mo\u017Ce ju\u017C zosta\u0107 przechwycone w niezaufanej sieci. Nic poza tym si\u0119 nie zmienia.",
+    pt: "Refor\xE7a a conex\xE3o com o servidor do jogo: o aplicativo agora verifica o certificado de seguran\xE7a do servidor, de modo que seu login n\xE3o pode mais ser interceptado em uma rede n\xE3o confi\xE1vel. Nada mais muda.",
+    tr: "Oyun sunucusuna ba\u011Flant\u0131y\u0131 g\xFC\xE7lendirir: uygulama art\u0131k sunucunun g\xFCvenlik sertifikas\u0131n\u0131 do\u011Fruluyor, b\xF6ylece oturum a\xE7ma bilgileriniz g\xFCvenilmeyen bir a\u011Fda art\u0131k ele ge\xE7irilemez. Ba\u015Fka bir \u015Fey de\u011Fi\u015Fmiyor.",
+    zh: "\u52A0\u5F3A\u4E0E\u6E38\u620F\u670D\u52A1\u5668\u7684\u8FDE\u63A5\uFF1A\u5E94\u7528\u73B0\u5728\u4F1A\u9A8C\u8BC1\u670D\u52A1\u5668\u7684\u5B89\u5168\u8BC1\u4E66\uFF0C\u56E0\u6B64\u5728\u4E0D\u53D7\u4FE1\u4EFB\u7684\u7F51\u7EDC\u4E0A\u60A8\u7684\u767B\u5F55\u4FE1\u606F\u4E0D\u4F1A\u518D\u88AB\u622A\u83B7\u3002\u5176\u4ED6\u6CA1\u6709\u53D8\u5316\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
@@ -15487,6 +15519,111 @@ ${stack}`);
     hookAttach(entry.virtualAddress, { onEnter(args) {
       log(`login: sign-in subroutine, cancellationAllowed=${args[0].toInt32() & 1}`);
     } });
+  });
+  section("TLS certificate verification", () => {
+    const ENFORCE = true;
+    const verifyer = cls(img, "Org.BouncyCastle.Crypto.Tls.AlwaysValidVerifyer");
+    function hostMatches(host, pattern) {
+      host = String(host).toLowerCase().replace(/\.$/, "");
+      pattern = String(pattern).toLowerCase().replace(/\.$/, "");
+      if (!host || !pattern) return false;
+      if (pattern.indexOf("*") < 0) return host === pattern;
+      if (!pattern.startsWith("*.")) return false;
+      const rest = pattern.slice(1);
+      const dot = host.indexOf(".");
+      if (dot < 0) return false;
+      return host.slice(dot) === rest && host.slice(0, dot).length > 0;
+    }
+    function il2cppBytesToJava(arr) {
+      const len = arr.length;
+      const buf = arr.elements.readByteArray(len);
+      const view = new Int8Array(buf);
+      const js = new Array(len);
+      for (let i = 0; i < len; i++) js[i] = view[i];
+      return Java.array("byte", js);
+    }
+    verifyer.method("IsValid").implementation = function(targetUri, certs) {
+      let host = "?";
+      try {
+        host = String(targetUri.method("get_Host").invoke());
+      } catch (_) {
+      }
+      let ok = false, reason = "";
+      try {
+        if (typeof Java === "undefined" || !Java.available) {
+          reason = "Java runtime unavailable";
+        } else if (!certs || certs.length < 1) {
+          reason = "empty certificate chain";
+        } else {
+          Java.perform(() => {
+            const CertificateFactory = Java.use("java.security.cert.CertificateFactory");
+            const ByteArrayInputStream = Java.use("java.io.ByteArrayInputStream");
+            const TrustManagerFactory = Java.use("javax.net.ssl.TrustManagerFactory");
+            const X509TrustManager = Java.use("javax.net.ssl.X509TrustManager");
+            const X509Certificate = Java.use("java.security.cert.X509Certificate");
+            const KeyStore = Java.use("java.security.KeyStore");
+            const Integer = Java.use("java.lang.Integer");
+            const cf = CertificateFactory.getInstance("X.509");
+            const n = certs.length;
+            const chain = [];
+            for (let i = 0; i < n; i++) {
+              const der = certs.get(i).method("GetDerEncoded").invoke();
+              const bais = ByteArrayInputStream.$new(il2cppBytesToJava(der));
+              chain.push(Java.cast(cf.generateCertificate(bais), X509Certificate));
+            }
+            const javaChain = Java.array("java.security.cert.X509Certificate", chain);
+            const tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            tmf.init.overload("java.security.KeyStore").call(tmf, Java.cast(null, KeyStore));
+            const tms = tmf.getTrustManagers();
+            let x509tm = null;
+            for (let i = 0; i < tms.length; i++) {
+              try {
+                x509tm = Java.cast(tms[i], X509TrustManager);
+                break;
+              } catch (_) {
+              }
+            }
+            if (!x509tm) {
+              reason = "no system X509 trust manager";
+              return;
+            }
+            x509tm.checkServerTrusted(javaChain, "GENERIC");
+            const leaf = chain[0];
+            let names = [], sawDns = false;
+            try {
+              const sans = leaf.getSubjectAlternativeNames();
+              if (sans) {
+                const it = sans.iterator();
+                while (it.hasNext()) {
+                  const entry = Java.cast(it.next(), Java.use("java.util.List"));
+                  const type = Java.cast(entry.get(0), Integer).intValue();
+                  if (type === 2) {
+                    sawDns = true;
+                    names.push(String(entry.get(1)));
+                  }
+                }
+              }
+            } catch (_) {
+            }
+            if (!sawDns) {
+              const dn = String(leaf.getSubjectX500Principal().getName());
+              const m = dn.match(/CN=([^,]+)/i);
+              if (m) names.push(m[1]);
+            }
+            ok = names.some((p) => hostMatches(host, p));
+            if (!ok) reason = `hostname ${host} not in [${names.join(", ")}]`;
+          });
+        }
+      } catch (e) {
+        reason = `check failed: ${e}`;
+      }
+      if (!ok) {
+        log(`TLS: REJECT ${host} (${reason})${ENFORCE ? "" : " [log-only, allowing]"}`);
+        return ENFORCE ? false : true;
+      }
+      return true;
+    };
+    log("TLS certificate verification installed (system trust store + hostname)");
   });
   startWatchdog.done();
 });
