@@ -5279,6 +5279,10 @@ const unityPlayerLoop = /* @__PURE__ */ (() => {
   const describe = (s) => `loop running ${s.loopRunning}, surface ${s.loopSurface}, focus state ${s.loopFocus}; unity running ${s.unityRunning}, paused ${s.unityPaused}, focus ${s.unityFocus}; window focus ${s.windowFocus}, surface valid ${s.surfaceValid}, finishing ${s.finishing}`;
   return {
     install,
+    // The process JavaVM, captured from the first native frame (null until
+    // then). Shared so other hooks can reach Java without the Frida bridge,
+    // which this plain-script build does not have.
+    jvm: () => none(vm) ? null : vm,
     // Called by the hang watch when no frame came for a while with the game
     // on screen: says what Unity's loop waits for and sets back what Android's
     // state says it should have. Never while the activity is paused.
@@ -15536,15 +15540,24 @@ ${stack}`);
     function javaVm() {
       if (cachedVm && !cachedVm.isNull()) return cachedVm;
       try {
+        const shared = unityPlayerLoop.jvm();
+        if (shared && !shared.isNull()) {
+          cachedVm = shared;
+          return shared;
+        }
+      } catch (_) {
+      }
+      try {
         const p = Module.findExportByName(null, "JNI_GetCreatedJavaVMs");
-        if (!p) return null;
-        const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
-        const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
-        if (getVms(buf, 1, count) === 0 && count.readInt() >= 1) {
-          const vm = buf.readPointer();
-          if (!vm.isNull()) {
-            cachedVm = vm;
-            return vm;
+        if (p) {
+          const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
+          const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
+          if (getVms(buf, 1, count) === 0 && count.readInt() >= 1) {
+            const vm = buf.readPointer();
+            if (!vm.isNull()) {
+              cachedVm = vm;
+              return vm;
+            }
           }
         }
       } catch (_) {
@@ -15677,6 +15690,21 @@ ${stack}`);
       G.intValue = j.method(Integer, "intValue", "()I");
       return "";
     }
+    let setupLogged = 0;
+    function ensureReady() {
+      if (ready) return true;
+      if (!javaVm()) return false;
+      try {
+        const reason = withJni((j) => setup(j), () => "no JVM");
+        if (reason === "") {
+          ready = true;
+          log("TLS: validator ready (system trust store)");
+        } else if (++setupLogged <= 3) log(`TLS: validator not ready yet (${reason}); leaving connections as they were`);
+      } catch (error) {
+        if (++setupLogged <= 3) log(`TLS: validator setup failed (${error}); leaving connections as they were`);
+      }
+      return ready;
+    }
     function hostMatches(host, pattern) {
       if (!host || !pattern) return false;
       if (pattern === host) return true;
@@ -15727,21 +15755,13 @@ ${stack}`);
     }
     section("TLS certificate verification", () => {
       const verifyer = cls(img, "Org.BouncyCastle.Crypto.Tls.AlwaysValidVerifyer");
-      try {
-        const reason = withJni((j) => setup(j), () => "no JVM");
-        ready = reason === "";
-        log(ready ? "TLS: validator ready (system trust store)" : `TLS: validator unavailable (${reason}); leaving connections as they were`);
-      } catch (error) {
-        ready = false;
-        log(`TLS: validator setup failed (${error}); leaving connections as they were`);
-      }
       verifyer.method("IsValid").implementation = function(targetUri, certs) {
         let host = "";
         try {
           host = isNull(targetUri) ? "" : String(call(targetUri, "get_Host")?.content ?? "").toLowerCase();
           const n = certs ? Number(certs.length) : 0;
-          if (!ready) {
-            tlsLog(host, `validator unavailable; allowing ${host || "?"}`);
+          if (!ensureReady()) {
+            tlsLog(host, `validator not ready; allowing ${host || "?"}`);
             return true;
           }
           const ders = [];
@@ -15773,7 +15793,7 @@ ${stack}`);
         tlsLog(host, `would REJECT ${host || "?"}: ${reason} (report-only, allowing)`);
         return true;
       }
-      log(`TLS: IsValid hooked; mode ${ENFORCE ? "ENFORCE" : "report-only"}, validator ${ready ? "ready" : "unavailable"}`);
+      log(`TLS: IsValid hooked; mode ${ENFORCE ? "ENFORCE" : "report-only"}, validator builds on first connection`);
     });
   })();
   startWatchdog.done();

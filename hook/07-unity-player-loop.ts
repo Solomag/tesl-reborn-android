@@ -162,6 +162,10 @@ const unityPlayerLoop = (() => {
 
   return {
     install,
+    // The process JavaVM, captured from the first native frame (null until
+    // then). Shared so other hooks can reach Java without the Frida bridge,
+    // which this plain-script build does not have.
+    jvm: (): NativePointer | null => (none(vm) ? null : vm),
     // Called by the hang watch when no frame came for a while with the game
     // on screen: says what Unity's loop waits for and sets back what Android's
     // state says it should have. Never while the activity is paused.

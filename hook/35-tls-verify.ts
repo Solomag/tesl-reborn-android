@@ -42,19 +42,27 @@
       return (...rest: any[]) => f(self, ...rest);
     };
 
-    // The process-global JavaVM, found the standard way and cached. Never
-    // changes once the VM exists.
+    // The process-global JavaVM, cached once found. On this build
+    // JNI_GetCreatedJavaVMs is not an exported symbol, so the reliable source
+    // is the VM hook/07 captures from the first native frame; it is null until
+    // a frame has been drawn, which is why the validator is built lazily (see
+    // ensureReady), not at install.
     let cachedVm: NativePointer | null = null;
     function javaVm(): NativePointer | null {
       if (cachedVm && !cachedVm.isNull()) return cachedVm;
       try {
+        const shared = unityPlayerLoop.jvm();
+        if (shared && !shared.isNull()) { cachedVm = shared; return shared; }
+      } catch (_) {}
+      try {
         const p = Module.findExportByName(null, "JNI_GetCreatedJavaVMs");
-        if (!p) return null;
-        const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
-        const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
-        if (getVms(buf, 1, count) === 0 && count.readInt() >= 1) {
-          const vm = buf.readPointer();
-          if (!vm.isNull()) { cachedVm = vm; return vm; }
+        if (p) {
+          const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
+          const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
+          if (getVms(buf, 1, count) === 0 && count.readInt() >= 1) {
+            const vm = buf.readPointer();
+            if (!vm.isNull()) { cachedVm = vm; return vm; }
+          }
         }
       } catch (_) {}
       return null;
@@ -176,6 +184,22 @@
       return "";
     }
 
+    // Build the validator on first use, when a frame has been drawn and the VM
+    // is available. Cheap and idempotent: once ready it just returns true.
+    let setupLogged = 0;
+    function ensureReady(): boolean {
+      if (ready) return true;
+      if (!javaVm()) return false; // no frame drawn yet; retry on the next call
+      try {
+        const reason = withJni((j) => setup(j), () => "no JVM");
+        if (reason === "") { ready = true; log("TLS: validator ready (system trust store)"); }
+        else if (++setupLogged <= 3) log(`TLS: validator not ready yet (${reason}); leaving connections as they were`);
+      } catch (error) {
+        if (++setupLogged <= 3) log(`TLS: validator setup failed (${error}); leaving connections as they were`);
+      }
+      return ready;
+    }
+
     // One left-most wildcard label, or an exact match; case-insensitive.
     function hostMatches(host: string, pattern: string): boolean {
       if (!host || !pattern) return false;
@@ -234,24 +258,17 @@
 
     section("TLS certificate verification", () => {
       const verifyer = cls(img, "Org.BouncyCastle.Crypto.Tls.AlwaysValidVerifyer");
-      try {
-        const reason = withJni((j) => setup(j), () => "no JVM");
-        ready = reason === "";
-        log(ready ? "TLS: validator ready (system trust store)" : `TLS: validator unavailable (${reason}); leaving connections as they were`);
-      } catch (error) {
-        ready = false;
-        log(`TLS: validator setup failed (${error}); leaving connections as they were`);
-      }
 
-      // Replace IsValid in every case, so report-only telemetry is collected
-      // even when the validator is unavailable. Enforcement is gated on both
-      // ENFORCE and `ready`.
+      // Replace IsValid in every case, so report-only telemetry is collected.
+      // The validator is built lazily on the first call (ensureReady), because
+      // the VM is only available once a frame has been drawn. Enforcement is
+      // gated on both ENFORCE and a ready validator.
       verifyer.method("IsValid").implementation = function (targetUri: any, certs: any) {
         let host = "";
         try {
           host = isNull(targetUri) ? "" : String(call(targetUri, "get_Host")?.content ?? "").toLowerCase();
           const n = certs ? Number(certs.length) : 0;
-          if (!ready) { tlsLog(host, `validator unavailable; allowing ${host || "?"}`); return true; }
+          if (!ensureReady()) { tlsLog(host, `validator not ready; allowing ${host || "?"}`); return true; }
 
           const ders: { ptr: NativePointer, len: number }[] = [];
           for (let i = 0; i < n; i++) {
@@ -278,7 +295,7 @@
         return true;
       }
 
-      log(`TLS: IsValid hooked; mode ${ENFORCE ? "ENFORCE" : "report-only"}, validator ${ready ? "ready" : "unavailable"}`);
+      log(`TLS: IsValid hooked; mode ${ENFORCE ? "ENFORCE" : "report-only"}, validator builds on first connection`);
     });
   })();
   // END android-ui: tls-verify
