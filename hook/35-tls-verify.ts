@@ -111,14 +111,18 @@
       const callStaticObjA = f(116, "pointer", ["pointer", "pointer", "pointer"]);
       const newObjA = f(30, "pointer", ["pointer", "pointer", "pointer"]);
       const newGlobal = f(21, "pointer", ["pointer"]);
-      const newStringUtf = f(166, "pointer", ["pointer"]);
-      const getUtfChars = f(168, "pointer", ["pointer", "pointer"]);
-      const releaseUtfChars = f(169, "void", ["pointer", "pointer"]);
-      const newByteArray = f(175, "pointer", ["int"]);
-      const setByteRegion = f(207, "void", ["pointer", "int", "int", "pointer"]);
-      const newObjectArray = f(171, "pointer", ["int", "pointer", "pointer"]);
-      const getObjElem = f(172, "pointer", ["pointer", "int"]);
-      const setObjElem = f(173, "void", ["pointer", "int", "pointer"]);
+      // String/array table indices, counted from the confirmed anchors
+      // GetFieldID=94, GetJavaVM=219 and ExceptionCheck=228 (hook/07). An
+      // earlier off-by-one here (NewStringUTF read as 166 = ReleaseStringChars)
+      // produced a garbage jstring and the "invalid jobject" abort in v4.339-342.
+      const newStringUtf = f(167, "pointer", ["pointer"]);
+      const getUtfChars = f(169, "pointer", ["pointer", "pointer"]);
+      const releaseUtfChars = f(170, "void", ["pointer", "pointer"]);
+      const newByteArray = f(176, "pointer", ["int"]);
+      const setByteRegion = f(208, "void", ["pointer", "int", "int", "pointer"]);
+      const newObjectArray = f(172, "pointer", ["int", "pointer", "pointer"]);
+      const getObjElem = f(173, "pointer", ["pointer", "int"]);
+      const setObjElem = f(174, "void", ["pointer", "int", "pointer"]);
 
       const need = <R extends NativePointer>(v: R, what: string): R => { if (clearEx() || v.isNull()) throw Error(what); return v; };
       const idOn = (o: NativePointer, name: string, sig: string) => {
