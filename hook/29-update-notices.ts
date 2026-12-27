@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "Prepares an upcoming security update. No visible change in this test build yet.",
-    ru: "Подготовка к обновлению безопасности. В этой тестовой сборке пока ничего не меняется.",
-    de: "Bereitet ein kommendes Sicherheitsupdate vor. In diesem Test-Build ändert sich noch nichts Sichtbares.",
-    es: "Prepara una próxima actualización de seguridad. En esta versión de prueba aún no hay cambios visibles.",
-    fr: "Prépare une prochaine mise à jour de sécurité. Rien de visible ne change encore dans cette version de test.",
-    it: "Prepara un prossimo aggiornamento di sicurezza. In questa build di prova non cambia ancora nulla di visibile.",
-    pl: "Przygotowuje nadchodzącą aktualizację zabezpieczeń. W tej wersji testowej nic widocznego jeszcze się nie zmienia.",
-    pt: "Prepara uma próxima atualização de segurança. Nesta versão de teste ainda não há mudança visível.",
-    tr: "Yaklaşan bir güvenlik güncellemesini hazırlar. Bu test sürümünde henüz görünür bir değişiklik yok.",
-    zh: "为即将到来的安全更新做准备。此测试版暂无可见变化。"
+    en: "A reliability improvement to the recent security update. Nothing changes in how you play.",
+    ru: "Улучшение надёжности недавнего обновления безопасности. В игре ничего не меняется.",
+    de: "Eine Zuverlässigkeitsverbesserung des jüngsten Sicherheitsupdates. Am Spiel ändert sich nichts.",
+    es: "Una mejora de fiabilidad de la reciente actualización de seguridad. Nada cambia en el juego.",
+    fr: "Une amélioration de la fiabilité de la récente mise à jour de sécurité. Rien ne change dans le jeu.",
+    it: "Un miglioramento dell'affidabilità del recente aggiornamento di sicurezza. Nel gioco non cambia nulla.",
+    pl: "Poprawa niezawodności niedawnej aktualizacji zabezpieczeń. W grze nic się nie zmienia.",
+    pt: "Uma melhoria de confiabilidade da recente atualização de segurança. Nada muda no jogo.",
+    tr: "Son güvenlik güncellemesinin güvenilirliğinde bir iyileştirme. Oyunda hiçbir şey değişmez.",
+    zh: "对近期安全更新的可靠性改进。游戏体验没有变化。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

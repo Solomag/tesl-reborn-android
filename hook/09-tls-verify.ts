@@ -52,33 +52,50 @@
       return (...rest: any[]) => f(self, ...rest);
     };
 
-    // The process-global JavaVM, cached once found. On this build
-    // JNI_GetCreatedJavaVMs is not an exported symbol, so the reliable source
-    // is the VM hook/07 captures from the first native frame; it is null until
-    // a frame has been drawn, which is why the validator is built lazily (see
-    // ensureReady), not at install.
+    // The process-global JavaVM, cached once found. JNI_GetCreatedJavaVMs
+    // returns it from the very start of the process -- before any Unity frame
+    // and before il2cpp -- so the validator can be built ahead of the first
+    // connection, which is what closes the cold-start window. It lives in
+    // libart.so (libnativehelper.so on some builds); a per-module lookup finds
+    // it even when a linker namespace hides it from the global lookup. The VM
+    // hook/07 captures from the first native frame is used first when present,
+    // and Frida's global lookup is the last resort.
     let cachedVm: NativePointer | null = null;
+    // Logged once, the first time a VM is resolved (javaVm caches), so the
+    // field log shows which source works on a given device.
+    const noteVmSource = (source: string) => { try { log(`TLS: JavaVM from ${source}`); } catch (_) {} };
+    function tryGetCreatedVms(p: NativePointer | null): NativePointer | null {
+      if (!p || p.isNull()) return null;
+      try {
+        const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
+        const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
+        if (getVms(buf, 1, count) === 0 && count.readInt() >= 1) {
+          const vm = buf.readPointer();
+          if (!vm.isNull()) { cachedVm = vm; return vm; }
+        }
+      } catch (_) {}
+      return null;
+    }
     function javaVm(): NativePointer | null {
       if (cachedVm && !cachedVm.isNull()) return cachedVm;
       try {
         const shared = unityPlayerLoop.jvm();
-        if (shared && !shared.isNull()) { cachedVm = shared; return shared; }
+        if (shared && !shared.isNull()) { cachedVm = shared; noteVmSource("unity frame"); return shared; }
       } catch (_) {}
+      for (const lib of ["libart.so", "libnativehelper.so"]) {
+        try {
+          const m = Process.findModuleByName(lib);
+          const got = m && tryGetCreatedVms(m.findExportByName("JNI_GetCreatedJavaVMs"));
+          if (got) { noteVmSource(`JNI_GetCreatedJavaVMs in ${lib}`); return got; }
+        } catch (_) {}
+      }
+      // Frida 17 replaced the null-module lookup with findGlobalExportByName;
+      // on some builds it returns null, on others it is the one that works.
       try {
-        // Frida 17 replaced the null-module lookup with findGlobalExportByName.
-        // Not exported on this build (returns null), but a valid fallback where
-        // it is, e.g. if hook/07 has not captured the VM yet.
-        const p = (Module as any).findGlobalExportByName
-          ? (Module as any).findGlobalExportByName("JNI_GetCreatedJavaVMs")
-          : null;
-        if (p) {
-          const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
-          const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
-          if (getVms(buf, 1, count) === 0 && count.readInt() >= 1) {
-            const vm = buf.readPointer();
-            if (!vm.isNull()) { cachedVm = vm; return vm; }
-          }
-        }
+        const g = (Module as any).findGlobalExportByName
+          ? (Module as any).findGlobalExportByName("JNI_GetCreatedJavaVMs") : null;
+        const got = tryGetCreatedVms(g);
+        if (got) { noteVmSource("JNI_GetCreatedJavaVMs (global lookup)"); return got; }
       } catch (_) {}
       return null;
     }

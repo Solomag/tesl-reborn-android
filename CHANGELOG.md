@@ -11,6 +11,14 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.349
+
+- **Security: the identity check now reaches its trust store the same way on
+  every device.** A reliability improvement to the recent security update: the
+  check finds the system's certificate store through a more robust path, so it
+  is ready before the first connection even on devices where the previous
+  lookup could come up empty. Nothing changes in how you play.
+
 ## v4.348 — Stable
 
 - **Security: the server identity check now covers the very first moments of
