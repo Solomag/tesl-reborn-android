@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "Fixes a connection problem from a recent test update, so the game can reach the server again.",
-    ru: "Исправляет проблему с подключением из недавнего тестового обновления — игра снова связывается с сервером.",
-    de: "Behebt ein Verbindungsproblem aus einem kürzlichen Test-Update, sodass das Spiel den Server wieder erreicht.",
-    es: "Corrige un problema de conexión de una actualización de prueba reciente, para que el juego vuelva a conectar con el servidor.",
-    fr: "Corrige un problème de connexion d'une récente mise à jour de test, afin que le jeu puisse de nouveau joindre le serveur.",
-    it: "Corregge un problema di connessione di un recente aggiornamento di prova, così il gioco torna a raggiungere il server.",
-    pl: "Naprawia problem z połączeniem z niedawnej aktualizacji testowej, dzięki czemu gra znów łączy się z serwerem.",
-    pt: "Corrige um problema de conexão de uma atualização de teste recente, para o jogo voltar a alcançar o servidor.",
-    tr: "Son test güncellemesindeki bir bağlantı sorununu giderir; oyun sunucuya yeniden bağlanabilir.",
-    zh: "修复了最近一次测试更新中的连接问题，游戏可以重新连接到服务器。"
+    en: "Prepares an upcoming security update. No visible change in this test build yet.",
+    ru: "Подготовка к обновлению безопасности. В этой тестовой сборке пока ничего не меняется.",
+    de: "Bereitet ein kommendes Sicherheitsupdate vor. In diesem Test-Build ändert sich noch nichts Sichtbares.",
+    es: "Prepara una próxima actualización de seguridad. En esta versión de prueba aún no hay cambios visibles.",
+    fr: "Prépare une prochaine mise à jour de sécurité. Rien de visible ne change encore dans cette version de test.",
+    it: "Prepara un prossimo aggiornamento di sicurezza. In questa build di prova non cambia ancora nulla di visibile.",
+    pl: "Przygotowuje nadchodzącą aktualizację zabezpieczeń. W tej wersji testowej nic widocznego jeszcze się nie zmienia.",
+    pt: "Prepara uma próxima atualização de segurança. Nesta versão de teste ainda não há mudança visível.",
+    tr: "Yaklaşan bir güvenlik güncellemesini hazırlar. Bu test sürümünde henüz görünür bir değişiklik yok.",
+    zh: "为即将到来的安全更新做准备。此测试版暂无可见变化。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

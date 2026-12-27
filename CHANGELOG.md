@@ -11,6 +11,15 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.338 (test)
+
+- Prepares the return of the server-certificate check, this time built the
+  way the rest of the patch talks to Android. For now it only measures the
+  check against the device's trusted authorities and logs the result; it
+  does not yet refuse any connection, so nothing you see changes. The
+  enforcing version follows once the measurement confirms the real servers
+  pass on a phone.
+
 ## v4.337
 
 - Reverts the test-only v4.336, which could stop the game connecting to
