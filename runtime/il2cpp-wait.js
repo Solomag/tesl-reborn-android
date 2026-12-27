@@ -49,6 +49,13 @@
         for (const other of candidates.values()) try { if (other.hook) other.hook.detach(); } catch (_) {}
         chosen = candidate;
         Reflect.defineProperty(bridge, 'module', { value: candidate.module });
+        // Earliest safe point for a hook to install: il2cpp is up and this is the
+        // copy that started, but the bridge has not built its metadata yet -- that
+        // runs when the initialize() promise resolves below and blocks the thread
+        // for ~2 s. A setInterval cannot preempt that block; this synchronous call
+        // can, so a hook that must be in place before the first connection (the TLS
+        // verifier, hook/09) registers teslRebornOnIl2cppReady and installs here.
+        try { if (typeof globalThis.teslRebornOnIl2cppReady === 'function') globalThis.teslRebornOnIl2cppReady(candidate.module); } catch (_) {}
         const extra = candidates.size > 1 || how !== 'il2cpp_init' ? 4 : 3;
         teslRebornLog(extra, `il2cpp: ${how} in ${candidate.module.path} at ${candidate.base} after ${Date.now() - started} ms; ` +
           `candidates: ${[...candidates.values()].map(c => `${c.base} (${c.sources.join('+')}${c.hook ? ', init hooked' : ''})`).join(', ')}; loads: ${describeLoads()}`);

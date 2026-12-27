@@ -11,6 +11,14 @@
   // public CAs (Let's Encrypt, Google Trust Services) with SANs that cover the
   // three hosts, so a genuine connection still passes.
   //
+  // IsValid is hooked EARLY, through the exported il2cpp C runtime API, as soon
+  // as il2cpp has initialised -- before the game's first HTTPS connection and
+  // long before frida-il2cpp-bridge finishes building its metadata. An earlier
+  // version hooked only through the bridge, which left the first connections
+  // (config.json, the device-id auto-login) on the original accept-any verifier
+  // for ~2 s (review finding #3). The method is still resolved by NAME, so a
+  // game rebuild cannot silently mis-hook a different address.
+  //
   // IMPORTANT, learned from v4.336: this Frida build runs as a plain script
   // with NO Java bridge (no `Java` object), exactly like hook/07. The 336
   // attempt used Java.use/Java.perform, so the verifier never ran and, failing
@@ -303,52 +311,218 @@
       log(`TLS: ${message}`);
     }
 
-    section("TLS certificate verification", () => {
-      const verifyer = cls(img, "Org.BouncyCastle.Crypto.Tls.AlwaysValidVerifyer");
+    // A real certificate rejection (1 = allow, 0 = reject), gated on ENFORCE.
+    // Returns the uint8 the native IsValid replacement hands back.
+    function invalidOutcome(host: string, reason: string): number {
+      if (ENFORCE) { tlsLog(host, `REJECT ${host || "?"}: ${reason}`); return 0; }
+      tlsLog(host, `would REJECT ${host || "?"}: ${reason} (report-only, allowing)`);
+      return 1;
+    }
 
-      // Replace IsValid in every case, so report-only telemetry is collected.
-      // The validator is built lazily on the first call (ensureReady), because
-      // the VM is only available once a frame has been drawn. Enforcement is
-      // gated on both ENFORCE and a ready validator.
-      verifyer.method("IsValid").implementation = function (targetUri: any, certs: any) {
+    // ---- il2cpp C runtime API: hook IsValid EARLY, resolved by name ----
+    // The old frida-il2cpp-bridge path only installed once the bridge had built
+    // its metadata, ~2 s after il2cpp started -- and the game's first HTTPS
+    // connections (config.json, then the device-id auto-login) open inside that
+    // window, so they used the game's original accept-any verifier (review
+    // finding #3, window A). The il2cpp C runtime API (il2cpp_runtime_invoke
+    // etc.) is exported and usable the moment il2cpp has initialised, long
+    // before the bridge is ready. So we resolve AlwaysValidVerifyer.IsValid by
+    // NAME through it (not a fixed address, so a game rebuild cannot silently
+    // mis-hook) and replace it then, ahead of the first connection. The host
+    // and the DER bytes are read through the same C API; the Java trust-store
+    // check (withJni/validate) is unchanged. Everything here fails OPEN on any
+    // error: a problem leaves the original behaviour (allow), exactly like the
+    // old path, so it can never repeat the 336 outage.
+    const ISVALID_RVA = 0x129b2cc; // from the dump of this build; a sanity check only
+    const api: any = {};
+    const apiFn = (m: Module, name: string, ret: string, args: string[]) => {
+      const p = m.findExportByName(name);
+      if (!p) throw Error(`export ${name} missing`);
+      return new NativeFunction(p, ret as any, args as any);
+    };
+    let nativeInstalled = false;
+    let installFailLogged = false; // report a persistent install failure once, not every tick
+    let isValidImpl: NativeCallback<any, any> | null = null; // kept alive for the life of the hook
+    const derMethodByClass = new Map<string, NativePointer>();
+
+    // Read a managed System.String as a JS string.
+    function readIl2String(str: NativePointer): string {
+      if (!str || str.isNull()) return "";
+      const len = api.stringLength(str) as number;
+      if (len <= 0) return "";
+      const chars = api.stringChars(str) as NativePointer;
+      return chars.isNull() ? "" : (chars.readUtf16String(len) || "");
+    }
+
+    // Invoke a no-argument instance method by MethodInfo*; NULL on a managed
+    // exception (treated as an extraction failure, never a rejection).
+    function invoke0(method: NativePointer, obj: NativePointer): NativePointer {
+      const exc = Memory.alloc(Process.pointerSize);
+      exc.writePointer(NULL);
+      const r = api.runtimeInvoke(method, obj, NULL, exc) as NativePointer;
+      if (!exc.readPointer().isNull()) return NULL;
+      return r;
+    }
+
+    // Build the replacement for IsValid(Uri, X509CertificateStructure[]):
+    // native signature (this, targetUri, certs, MethodInfo*) -> bool.
+    function makeImpl(): NativeCallback<any, any> {
+      const HDR = 0x20; // Il2CppArray element offset on 64-bit (obj + bounds + max_length)
+      return new NativeCallback(function (_self: NativePointer, uri: NativePointer, certs: NativePointer) {
         let host = "";
         try {
-          host = isNull(targetUri) ? "" : String(call(targetUri, "get_Host")?.content ?? "").toLowerCase();
-          const n = certs ? Number(certs.length) : 0;
-          if (!ensureReady()) { tlsLog(host, `validator not ready; allowing ${host || "?"}`); return true; }
+          if (uri && !uri.isNull()) {
+            const uriCls = api.objectGetClass(uri) as NativePointer;
+            const getHost = api.classGetMethod(uriCls, Memory.allocUtf8String("get_Host"), 0) as NativePointer;
+            if (!getHost.isNull()) host = readIl2String(invoke0(getHost, uri)).toLowerCase();
+          }
+          const n = (certs && !certs.isNull()) ? (api.arrayLength(certs) as number) : 0;
+          if (!ensureReady()) { tlsLog(host, `validator not ready; allowing ${host || "?"}`); return 1; }
+          // Extraction/infrastructure failures must fail OPEN (the 336 lesson):
+          // only a verdict from validate() on data we actually read may reject.
+          // Without a host there is nothing to match the SAN against, and with no
+          // certs there is nothing to check, so both allow rather than reject.
+          if (!host) { tlsLog(host, `host unavailable; allowing`); return 1; }
+          if (n <= 0) { tlsLog(host, `no certificates to check; allowing ${host}`); return 1; }
 
           const ders: { ptr: NativePointer, len: number }[] = [];
           for (let i = 0; i < n; i++) {
-            const der = call(certs.get(i), "GetDerEncoded");
-            if (isNull(der)) return invalidOutcome(host, `certificate ${i} had no encoding`);
-            // Copy the bytes out of the il2cpp byte[] now. The managed array is
+            const cert = certs.add(HDR + i * Process.pointerSize).readPointer() as NativePointer;
+            if (cert.isNull()) { tlsLog(host, `certificate ${i} unreadable; allowing ${host}`); return 1; }
+            const cCls = api.objectGetClass(cert) as NativePointer;
+            const ck = `${cCls}`;
+            let getDer = derMethodByClass.get(ck);
+            if (!getDer) {
+              getDer = api.classGetMethod(cCls, Memory.allocUtf8String("GetDerEncoded"), 0) as NativePointer;
+              if (getDer.isNull()) { tlsLog(host, `GetDerEncoded missing on certificate ${i}; allowing ${host}`); return 1; }
+              derMethodByClass.set(ck, getDer);
+            }
+            const derArr = invoke0(getDer, cert);
+            if (derArr.isNull()) { tlsLog(host, `certificate ${i} did not encode; allowing ${host}`); return 1; }
+            // Copy the bytes out of the il2cpp byte[] now: the managed array is
             // not rooted from JS, so il2cpp's GC could free or move it during a
             // later GetDerEncoded or the JNI work; a copy is ours to keep.
-            const len = Number(der.length);
+            const len = api.arrayLength(derArr) as number;
             const buf = Memory.alloc(Math.max(1, len));
-            if (len > 0) Memory.copy(buf, der.elements.handle, len);
+            if (len > 0) Memory.copy(buf, derArr.add(HDR), len);
             ders.push({ ptr: buf, len });
           }
 
           const verdict = withJni((j) => validate(j, host, ders), () => ({ valid: false, reason: "no JVM", infra: true } as any));
-          if ((verdict as any).infra) { tlsLog(host, `infrastructure failure (${verdict.reason}); allowing ${host || "?"}`); return true; }
-          if (verdict.valid) { tlsLog(host, `VALID ${host} (${n} certs): ${verdict.reason}`); return true; }
+          if ((verdict as any).infra) { tlsLog(host, `infrastructure failure (${verdict.reason}); allowing ${host || "?"}`); return 1; }
+          if (verdict.valid) { tlsLog(host, `VALID ${host} (${n} certs): ${verdict.reason}`); return 1; }
           return invalidOutcome(host, verdict.reason);
         } catch (error) {
           // A bug here must never take connections down (the 336 lesson): log
           // loudly and allow. Real rejections return through invalidOutcome.
           tlsLog(host, `error on ${host || "?"} (allowing): ${error}`);
-          return true;
+          return 1;
         }
-      };
+      }, "uint8", ["pointer", "pointer", "pointer", "pointer"]);
+    }
 
-      function invalidOutcome(host: string, reason: string): boolean {
-        if (ENFORCE) { tlsLog(host, `REJECT ${host || "?"}: ${reason}`); return false; }
-        tlsLog(host, `would REJECT ${host || "?"}: ${reason} (report-only, allowing)`);
+    // Resolve the il2cpp C API on the chosen module and replace IsValid.
+    function installNative(m: Module): boolean {
+      if (nativeInstalled) return true;
+      try {
+        api.runtimeInvoke = apiFn(m, "il2cpp_runtime_invoke", "pointer", ["pointer", "pointer", "pointer", "pointer"]);
+        api.classFromName = apiFn(m, "il2cpp_class_from_name", "pointer", ["pointer", "pointer", "pointer"]);
+        api.classGetMethod = apiFn(m, "il2cpp_class_get_method_from_name", "pointer", ["pointer", "pointer", "int"]);
+        api.objectGetClass = apiFn(m, "il2cpp_object_get_class", "pointer", ["pointer"]);
+        api.arrayLength = apiFn(m, "il2cpp_array_length", "uint32", ["pointer"]);
+        api.stringChars = apiFn(m, "il2cpp_string_chars", "pointer", ["pointer"]);
+        api.stringLength = apiFn(m, "il2cpp_string_length", "int", ["pointer"]);
+        api.domainGet = apiFn(m, "il2cpp_domain_get", "pointer", []);
+        api.domainAssemblies = apiFn(m, "il2cpp_domain_get_assemblies", "pointer", ["pointer", "pointer"]);
+        api.assemblyImage = apiFn(m, "il2cpp_assembly_get_image", "pointer", ["pointer"]);
+
+        // Find AlwaysValidVerifyer by name across every loaded assembly.
+        const domain = api.domainGet() as NativePointer;
+        const sizeOut = Memory.alloc(Process.pointerSize);
+        const assemblies = api.domainAssemblies(domain, sizeOut) as NativePointer;
+        const count = sizeOut.readU64().toNumber();
+        const ns = Memory.allocUtf8String("Org.BouncyCastle.Crypto.Tls");
+        const nm = Memory.allocUtf8String("AlwaysValidVerifyer");
+        let klass: NativePointer = NULL;
+        for (let i = 0; i < count && klass.isNull(); i++) {
+          const asm = assemblies.add(i * Process.pointerSize).readPointer();
+          if (asm.isNull()) continue;
+          const image = api.assemblyImage(asm) as NativePointer;
+          if (image.isNull()) continue;
+          const k = api.classFromName(image, ns, nm) as NativePointer;
+          if (!k.isNull()) klass = k;
+        }
+        if (klass.isNull()) throw Error("AlwaysValidVerifyer not found");
+        const method = api.classGetMethod(klass, Memory.allocUtf8String("IsValid"), 2) as NativePointer;
+        if (method.isNull()) throw Error("IsValid not found");
+        const entry = method.readPointer(); // MethodInfo.methodPointer is at offset 0
+        if (entry.isNull()) throw Error("IsValid has no native code");
+
+        const expected = m.base.add(ISVALID_RVA);
+        const match = entry.equals(expected);
+        isValidImpl = makeImpl();
+        Interceptor.replace(entry, isValidImpl);
+        nativeInstalled = true;
+        log(`TLS: IsValid replaced early via il2cpp C API at ${entry} ` +
+          `(dump RVA check ${match ? "ok" : `MISMATCH, expected ${expected}`}); mode ${ENFORCE ? "ENFORCE" : "report-only"}`);
         return true;
+      } catch (error) {
+        if (!installFailLogged) { installFailLogged = true; log(`TLS: early native install failed (${error}); leaving connections as they were`); }
+        return false;
       }
+    }
 
-      log(`TLS: IsValid hooked; mode ${ENFORCE ? "ENFORCE" : "report-only"}, validator builds on first connection`);
-    });
+    // The module il2cpp-wait.js settled on, read without tripping the bridge's
+    // lazy `module` getter: it sets a plain data property once il2cpp_init has
+    // returned, so a data descriptor means il2cpp is up and this is the copy
+    // that actually started (right even on the HyperOS double-load).
+    const chosenModule = (): Module | null => {
+      try {
+        const b: any = (globalThis as any).Il2Cpp;
+        if (b) { const d = Object.getOwnPropertyDescriptor(b, "module"); if (d && "value" in d && d.value) return d.value as Module; }
+      } catch (_) {}
+      return null;
+    };
+    // Primary path: install synchronously the instant il2cpp has initialised,
+    // from il2cpp-wait's il2cpp_init onLeave (it calls this once it has settled on
+    // the running module, before the bridge builds its metadata and blocks the
+    // thread for ~2 s). This is what actually closes the cold-start window: a
+    // setInterval only runs AFTER that block, by which time the first connections
+    // may already have gone out on the original accept-any verifier.
+    (globalThis as any).teslRebornOnIl2cppReady = (m: Module) => {
+      try { if (!nativeInstalled) installNative(m); } catch (_) { /* fall back to the timer below */ }
+    };
+
+    // Fallback: if that callback never fires (il2cpp found only by polling, or a
+    // loader that does not call it), the timer still installs once Il2Cpp.module
+    // appears. chosenModule() is non-null only after il2cpp_init has RETURNED, so
+    // the runtime is fully initialised before we resolve any class. ~30 s ceiling.
+    let installTries = 0;
+    const installer = setInterval(() => {
+      try {
+        const m = chosenModule();
+        if (m) {
+          if (installNative(m) || ++installTries > 1200) clearInterval(installer);
+        } else if (++installTries > 1200) {
+          clearInterval(installer);
+          log("TLS: il2cpp not seen in time; IsValid not hooked");
+        }
+      } catch (_) { /* never let the timer throw */ }
+    }, 25);
+
+    // Build the validator as early as possible, off a Frida timer, as soon as
+    // hook/07 has captured the VM from the first frame. The native hook is in
+    // place from il2cpp start, so the one remaining fail-open window is "hooked
+    // but VM/validator not built yet"; building ahead shrinks it so the first
+    // real connections are checked rather than waved through.
+    let eagerTries = 0;
+    const eager = setInterval(() => {
+      try {
+        if (ready || ensureReady() || ++eagerTries > 1200) {
+          clearInterval(eager);
+          if (ready) log("TLS: validator built ahead of connections");
+        }
+      } catch (_) { /* never let the timer throw; the first-call path still builds it */ }
+    }, 50);
   })();
   // END android-ui: tls-verify

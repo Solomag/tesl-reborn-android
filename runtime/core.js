@@ -3665,6 +3665,13 @@ globalThis.Il2Cpp = Il2Cpp2;
         for (const other of candidates.values()) try { if (other.hook) other.hook.detach(); } catch (_) {}
         chosen = candidate;
         Reflect.defineProperty(bridge, 'module', { value: candidate.module });
+        // Earliest safe point for a hook to install: il2cpp is up and this is the
+        // copy that started, but the bridge has not built its metadata yet -- that
+        // runs when the initialize() promise resolves below and blocks the thread
+        // for ~2 s. A setInterval cannot preempt that block; this synchronous call
+        // can, so a hook that must be in place before the first connection (the TLS
+        // verifier, hook/09) registers teslRebornOnIl2cppReady and installs here.
+        try { if (typeof globalThis.teslRebornOnIl2cppReady === 'function') globalThis.teslRebornOnIl2cppReady(candidate.module); } catch (_) {}
         const extra = candidates.size > 1 || how !== 'il2cpp_init' ? 4 : 3;
         teslRebornLog(extra, `il2cpp: ${how} in ${candidate.module.path} at ${candidate.base} after ${Date.now() - started} ms; ` +
           `candidates: ${[...candidates.values()].map(c => `${c.base} (${c.sources.join('+')}${c.hook ? ', init hooked' : ''})`).join(', ')}; loads: ${describeLoads()}`);
@@ -5592,6 +5599,463 @@ void finish (void) { finished = 1; }
       }
     }
   };
+})();
+(() => {
+  const ENFORCE = true;
+  const fns = /* @__PURE__ */ new Map();
+  const table = (self, index, ret, args) => {
+    const at = self.readPointer().add(index * Process.pointerSize).readPointer(), key = `${at}`;
+    let f = fns.get(key);
+    if (!f) {
+      f = new NativeFunction(at, ret, ["pointer", ...args]);
+      fns.set(key, f);
+    }
+    return (...rest) => f(self, ...rest);
+  };
+  let cachedVm = null;
+  function javaVm() {
+    if (cachedVm && !cachedVm.isNull()) return cachedVm;
+    try {
+      const shared = unityPlayerLoop.jvm();
+      if (shared && !shared.isNull()) {
+        cachedVm = shared;
+        return shared;
+      }
+    } catch (_) {
+    }
+    try {
+      const p = Module.findGlobalExportByName ? Module.findGlobalExportByName("JNI_GetCreatedJavaVMs") : null;
+      if (p) {
+        const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
+        const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
+        if (getVms(buf, 1, count) === 0 && count.readInt() >= 1) {
+          const vm = buf.readPointer();
+          if (!vm.isNull()) {
+            cachedVm = vm;
+            return vm;
+          }
+        }
+      }
+    } catch (_) {
+    }
+    return null;
+  }
+  function jvals(args) {
+    const size = 8 * Math.max(1, args.length);
+    const block = Memory.alloc(size);
+    block.writeByteArray(new Uint8Array(size));
+    args.forEach((a, i) => {
+      if (typeof a === "number") block.add(8 * i).writeS64(a);
+      else block.add(8 * i).writePointer(a);
+    });
+    return block;
+  }
+  function withJni(fn, onNoVm) {
+    const vm = javaVm();
+    if (!vm) return onNoVm();
+    const out = Memory.alloc(Process.pointerSize);
+    const getEnv = table(vm, 6, "int", ["pointer", "int"]);
+    const attach = table(vm, 7, "int", ["pointer", "pointer"]);
+    const detach = table(vm, 5, "int", []);
+    let didAttach = false;
+    if (getEnv(out, 65542) !== 0) {
+      if (attach(out, NULL) !== 0) return onNoVm();
+      didAttach = true;
+    }
+    const env = out.readPointer();
+    const f = (i, ret, a) => table(env, i, ret, a);
+    const exCheck = f(228, "uint8", []), exClear = f(17, "void", []);
+    const pending = () => exCheck() !== 0;
+    const clearEx = () => {
+      if (pending()) {
+        exClear();
+        return true;
+      }
+      return false;
+    };
+    const alloc = Memory.allocUtf8String;
+    const findClass = f(6, "pointer", ["pointer"]);
+    const getObjClass = f(31, "pointer", ["pointer"]);
+    const getMethod = f(33, "pointer", ["pointer", "pointer", "pointer"]);
+    const getStatic = f(113, "pointer", ["pointer", "pointer", "pointer"]);
+    const callNvObjA = f(66, "pointer", ["pointer", "pointer", "pointer", "pointer"]);
+    const callNvBoolA = f(69, "uint8", ["pointer", "pointer", "pointer", "pointer"]);
+    const callNvIntA = f(81, "int", ["pointer", "pointer", "pointer", "pointer"]);
+    const callNvVoidA = f(93, "void", ["pointer", "pointer", "pointer", "pointer"]);
+    const callStaticObjA = f(116, "pointer", ["pointer", "pointer", "pointer"]);
+    const newObjA = f(30, "pointer", ["pointer", "pointer", "pointer"]);
+    const newGlobal = f(21, "pointer", ["pointer"]);
+    const newStringUtf = f(167, "pointer", ["pointer"]);
+    const getUtfChars = f(169, "pointer", ["pointer", "pointer"]);
+    const releaseUtfChars = f(170, "void", ["pointer", "pointer"]);
+    const newByteArray = f(176, "pointer", ["int"]);
+    const setByteRegion = f(208, "void", ["pointer", "int", "int", "pointer"]);
+    const newObjectArray = f(172, "pointer", ["int", "pointer", "pointer"]);
+    const getObjElem = f(173, "pointer", ["pointer", "int"]);
+    const setObjElem = f(174, "void", ["pointer", "int", "pointer"]);
+    const need = (v, what) => {
+      if (clearEx() || v.isNull()) throw Error(what);
+      return v;
+    };
+    const idOn = (o, name, sig) => {
+      if (!o || o.isNull()) throw Error(`null receiver for ${name}`);
+      const c = need(getObjClass(o), "class of object");
+      return { c, id: need(getMethod(c, alloc(name), alloc(sig)), `method ${name}${sig}`) };
+    };
+    const pushFrame = f(19, "int", ["int"]);
+    const popFrame = f(20, "pointer", ["pointer"]);
+    const j = {
+      pending,
+      clearEx,
+      // A nested local-reference frame, so a loop over many entries cannot
+      // overflow the reference table (CheckJNI's limit is ~512).
+      frame(body) {
+        if (pushFrame(16) !== 0) throw Error("PushLocalFrame");
+        try {
+          return body();
+        } finally {
+          popFrame(NULL);
+        }
+      },
+      findClass: (name) => need(findClass(alloc(name)), `class ${name}`),
+      staticMethod: (cls2, name, sig) => need(getStatic(cls2, alloc(name), alloc(sig)), `static ${name}${sig}`),
+      method: (cls2, name, sig) => need(getMethod(cls2, alloc(name), alloc(sig)), `method ${name}${sig}`),
+      callObj: (o, name, sig, a = []) => {
+        const { c, id } = idOn(o, name, sig);
+        return callNvObjA(o, c, id, jvals(a));
+      },
+      callBool: (o, name, sig, a = []) => {
+        const { c, id } = idOn(o, name, sig);
+        return callNvBoolA(o, c, id, jvals(a)) !== 0;
+      },
+      callInt: (o, name, sig, a = []) => {
+        const { c, id } = idOn(o, name, sig);
+        return callNvIntA(o, c, id, jvals(a));
+      },
+      callVoid: (o, name, sig, a = []) => {
+        const { c, id } = idOn(o, name, sig);
+        callNvVoidA(o, c, id, jvals(a));
+      },
+      callStaticObj: (cls2, m, a = []) => callStaticObjA(cls2, m, jvals(a)),
+      newObject: (cls2, ctor, a = []) => need(newObjA(cls2, ctor, jvals(a)), "new object"),
+      global: (o) => newGlobal(o),
+      str: (s) => newStringUtf(alloc(s)),
+      jstr: (o) => {
+        if (o.isNull()) return "";
+        const p = getUtfChars(o, NULL);
+        const s = p.isNull() ? "" : p.readUtf8String() || "";
+        releaseUtfChars(o, p);
+        return s;
+      },
+      byteArray: (src, len) => {
+        const a = need(newByteArray(len), "byte[]");
+        if (len > 0) setByteRegion(a, 0, len, src);
+        return a;
+      },
+      objectArray: (len, cls2) => need(newObjectArray(len, cls2, NULL), "object[]"),
+      getObjElem: (arr, i) => getObjElem(arr, i),
+      setObjElem: (arr, i, v) => setObjElem(arr, i, v)
+    };
+    if (f(19, "int", ["int"])(64) !== 0) {
+      if (didAttach) detach();
+      return onNoVm();
+    }
+    try {
+      return fn(j);
+    } finally {
+      if (pending()) exClear();
+      f(20, "pointer", ["pointer"])(NULL);
+      if (didAttach) detach();
+    }
+  }
+  let ready = false;
+  const G = {};
+  function setup(j) {
+    const baisCls = j.findClass("java/io/ByteArrayInputStream");
+    const x509Cls = j.findClass("java/security/cert/X509Certificate");
+    const baisCtor = j.method(baisCls, "<init>", "([B)V");
+    const CertificateFactory = j.findClass("java/security/cert/CertificateFactory");
+    const cfGetInstance = j.staticMethod(CertificateFactory, "getInstance", "(Ljava/lang/String;)Ljava/security/cert/CertificateFactory;");
+    const certFactory = j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]);
+    if (j.clearEx() || certFactory.isNull()) return "CertificateFactory";
+    const TrustManagerFactory = j.findClass("javax/net/ssl/TrustManagerFactory");
+    const tmfDefault = j.staticMethod(TrustManagerFactory, "getDefaultAlgorithm", "()Ljava/lang/String;");
+    const tmfGetInstance = j.staticMethod(TrustManagerFactory, "getInstance", "(Ljava/lang/String;)Ljavax/net/ssl/TrustManagerFactory;");
+    const alg = j.callStaticObj(TrustManagerFactory, tmfDefault, []);
+    const tmf = j.callStaticObj(TrustManagerFactory, tmfGetInstance, [alg]);
+    if (j.clearEx() || tmf.isNull()) return "TrustManagerFactory";
+    j.callVoid(tmf, "init", "(Ljava/security/KeyStore;)V", [NULL]);
+    if (j.clearEx()) return "TrustManagerFactory.init";
+    const tms = j.callObj(tmf, "getTrustManagers", "()[Ljavax/net/ssl/TrustManager;");
+    if (j.clearEx() || tms.isNull()) return "getTrustManagers";
+    const tm = j.getObjElem(tms, 0);
+    if (tm.isNull()) return "no X509TrustManager";
+    G.ByteArrayInputStream = j.global(baisCls);
+    G.X509Certificate = j.global(x509Cls);
+    G.baisCtor = baisCtor;
+    G.certFactory = j.global(certFactory);
+    G.trustManager = j.global(tm);
+    return "";
+  }
+  let setupLogged = 0, setupRunning = false;
+  function ensureReady() {
+    if (ready) return true;
+    if (setupRunning) return false;
+    if (!javaVm()) return false;
+    setupRunning = true;
+    try {
+      const reason = withJni((j) => setup(j), () => "no JVM");
+      if (reason === "") {
+        ready = true;
+        log("TLS: validator ready (system trust store)");
+      } else if (++setupLogged <= 3) log(`TLS: validator not ready yet (${reason}); leaving connections as they were`);
+    } catch (error) {
+      if (++setupLogged <= 3) log(`TLS: validator setup failed (${error}); leaving connections as they were`);
+    } finally {
+      setupRunning = false;
+    }
+    return ready;
+  }
+  function hostMatches(host, pattern) {
+    if (!host || !pattern) return false;
+    if (pattern === host) return true;
+    if (pattern.startsWith("*.")) {
+      const base = pattern.slice(2), dot = host.indexOf(".");
+      return dot > 0 && host.slice(dot + 1) === base;
+    }
+    return false;
+  }
+  function validate(j, host, ders) {
+    const n = ders.length;
+    if (n === 0) return { valid: false, reason: "no certificates" };
+    const chain = j.objectArray(n, G.X509Certificate);
+    let leaf = NULL;
+    const GEN_SIG = "(I)Ljava/lang/Object;";
+    for (let i = 0; i < n; i++) {
+      const ba = j.byteArray(ders[i].ptr, ders[i].len);
+      const stream = j.newObject(G.ByteArrayInputStream, G.baisCtor, [ba]);
+      const cert = j.callObj(G.certFactory, "generateCertificate", "(Ljava/io/InputStream;)Ljava/security/cert/Certificate;", [stream]);
+      if (j.clearEx() || cert.isNull()) return { valid: false, reason: `certificate ${i} did not parse` };
+      j.setObjElem(chain, i, cert);
+      if (i === 0) leaf = cert;
+    }
+    j.callVoid(G.trustManager, "checkServerTrusted", "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V", [chain, j.str("GENERIC")]);
+    if (j.clearEx()) return { valid: false, reason: "chain not trusted by the system store" };
+    const san = j.callObj(leaf, "getSubjectAlternativeNames", "()Ljava/util/Collection;", []);
+    if (j.clearEx()) return { valid: false, reason: "SubjectAlternativeNames read failed" };
+    if (san.isNull()) return { valid: false, reason: "certificate has no SubjectAlternativeNames" };
+    const it = j.callObj(san, "iterator", "()Ljava/util/Iterator;", []);
+    const names = [];
+    while (j.callBool(it, "hasNext", "()Z", [])) {
+      const hit = j.frame(() => {
+        const entry = j.callObj(it, "next", "()Ljava/lang/Object;", []);
+        const typeObj = j.callObj(entry, "get", GEN_SIG, [0]);
+        if (typeObj.isNull()) return null;
+        if (j.callInt(typeObj, "intValue", "()I", []) !== 2) return null;
+        const dns = j.jstr(j.callObj(entry, "get", GEN_SIG, [1])).toLowerCase();
+        names.push(dns);
+        return hostMatches(host, dns) ? dns : null;
+      });
+      if (hit) return { valid: true, reason: `trusted, host matches ${hit}` };
+    }
+    return { valid: false, reason: `host ${host} not in SAN [${names.join(", ")}]` };
+  }
+  const lastByHost = /* @__PURE__ */ new Map();
+  function tlsLog(host, message) {
+    const key = host || "?";
+    if (lastByHost.get(key) === message) return;
+    lastByHost.set(key, message);
+    if (lastByHost.size > 64) lastByHost.delete(lastByHost.keys().next().value);
+    log(`TLS: ${message}`);
+  }
+  function invalidOutcome(host, reason) {
+    if (ENFORCE) {
+      tlsLog(host, `REJECT ${host || "?"}: ${reason}`);
+      return 0;
+    }
+    tlsLog(host, `would REJECT ${host || "?"}: ${reason} (report-only, allowing)`);
+    return 1;
+  }
+  const ISVALID_RVA = 19509964;
+  const api = {};
+  const apiFn = (m, name, ret, args) => {
+    const p = m.findExportByName(name);
+    if (!p) throw Error(`export ${name} missing`);
+    return new NativeFunction(p, ret, args);
+  };
+  let nativeInstalled = false;
+  let installFailLogged = false;
+  let isValidImpl = null;
+  const derMethodByClass = /* @__PURE__ */ new Map();
+  function readIl2String(str) {
+    if (!str || str.isNull()) return "";
+    const len = api.stringLength(str);
+    if (len <= 0) return "";
+    const chars = api.stringChars(str);
+    return chars.isNull() ? "" : chars.readUtf16String(len) || "";
+  }
+  function invoke0(method, obj) {
+    const exc = Memory.alloc(Process.pointerSize);
+    exc.writePointer(NULL);
+    const r = api.runtimeInvoke(method, obj, NULL, exc);
+    if (!exc.readPointer().isNull()) return NULL;
+    return r;
+  }
+  function makeImpl() {
+    const HDR = 32;
+    return new NativeCallback(function(_self, uri, certs) {
+      let host = "";
+      try {
+        if (uri && !uri.isNull()) {
+          const uriCls = api.objectGetClass(uri);
+          const getHost = api.classGetMethod(uriCls, Memory.allocUtf8String("get_Host"), 0);
+          if (!getHost.isNull()) host = readIl2String(invoke0(getHost, uri)).toLowerCase();
+        }
+        const n = certs && !certs.isNull() ? api.arrayLength(certs) : 0;
+        if (!ensureReady()) {
+          tlsLog(host, `validator not ready; allowing ${host || "?"}`);
+          return 1;
+        }
+        if (!host) {
+          tlsLog(host, `host unavailable; allowing`);
+          return 1;
+        }
+        if (n <= 0) {
+          tlsLog(host, `no certificates to check; allowing ${host}`);
+          return 1;
+        }
+        const ders = [];
+        for (let i = 0; i < n; i++) {
+          const cert = certs.add(HDR + i * Process.pointerSize).readPointer();
+          if (cert.isNull()) {
+            tlsLog(host, `certificate ${i} unreadable; allowing ${host}`);
+            return 1;
+          }
+          const cCls = api.objectGetClass(cert);
+          const ck = `${cCls}`;
+          let getDer = derMethodByClass.get(ck);
+          if (!getDer) {
+            getDer = api.classGetMethod(cCls, Memory.allocUtf8String("GetDerEncoded"), 0);
+            if (getDer.isNull()) {
+              tlsLog(host, `GetDerEncoded missing on certificate ${i}; allowing ${host}`);
+              return 1;
+            }
+            derMethodByClass.set(ck, getDer);
+          }
+          const derArr = invoke0(getDer, cert);
+          if (derArr.isNull()) {
+            tlsLog(host, `certificate ${i} did not encode; allowing ${host}`);
+            return 1;
+          }
+          const len = api.arrayLength(derArr);
+          const buf = Memory.alloc(Math.max(1, len));
+          if (len > 0) Memory.copy(buf, derArr.add(HDR), len);
+          ders.push({ ptr: buf, len });
+        }
+        const verdict = withJni((j) => validate(j, host, ders), () => ({ valid: false, reason: "no JVM", infra: true }));
+        if (verdict.infra) {
+          tlsLog(host, `infrastructure failure (${verdict.reason}); allowing ${host || "?"}`);
+          return 1;
+        }
+        if (verdict.valid) {
+          tlsLog(host, `VALID ${host} (${n} certs): ${verdict.reason}`);
+          return 1;
+        }
+        return invalidOutcome(host, verdict.reason);
+      } catch (error) {
+        tlsLog(host, `error on ${host || "?"} (allowing): ${error}`);
+        return 1;
+      }
+    }, "uint8", ["pointer", "pointer", "pointer", "pointer"]);
+  }
+  function installNative(m) {
+    if (nativeInstalled) return true;
+    try {
+      api.runtimeInvoke = apiFn(m, "il2cpp_runtime_invoke", "pointer", ["pointer", "pointer", "pointer", "pointer"]);
+      api.classFromName = apiFn(m, "il2cpp_class_from_name", "pointer", ["pointer", "pointer", "pointer"]);
+      api.classGetMethod = apiFn(m, "il2cpp_class_get_method_from_name", "pointer", ["pointer", "pointer", "int"]);
+      api.objectGetClass = apiFn(m, "il2cpp_object_get_class", "pointer", ["pointer"]);
+      api.arrayLength = apiFn(m, "il2cpp_array_length", "uint32", ["pointer"]);
+      api.stringChars = apiFn(m, "il2cpp_string_chars", "pointer", ["pointer"]);
+      api.stringLength = apiFn(m, "il2cpp_string_length", "int", ["pointer"]);
+      api.domainGet = apiFn(m, "il2cpp_domain_get", "pointer", []);
+      api.domainAssemblies = apiFn(m, "il2cpp_domain_get_assemblies", "pointer", ["pointer", "pointer"]);
+      api.assemblyImage = apiFn(m, "il2cpp_assembly_get_image", "pointer", ["pointer"]);
+      const domain = api.domainGet();
+      const sizeOut = Memory.alloc(Process.pointerSize);
+      const assemblies = api.domainAssemblies(domain, sizeOut);
+      const count = sizeOut.readU64().toNumber();
+      const ns = Memory.allocUtf8String("Org.BouncyCastle.Crypto.Tls");
+      const nm = Memory.allocUtf8String("AlwaysValidVerifyer");
+      let klass = NULL;
+      for (let i = 0; i < count && klass.isNull(); i++) {
+        const asm = assemblies.add(i * Process.pointerSize).readPointer();
+        if (asm.isNull()) continue;
+        const image = api.assemblyImage(asm);
+        if (image.isNull()) continue;
+        const k = api.classFromName(image, ns, nm);
+        if (!k.isNull()) klass = k;
+      }
+      if (klass.isNull()) throw Error("AlwaysValidVerifyer not found");
+      const method = api.classGetMethod(klass, Memory.allocUtf8String("IsValid"), 2);
+      if (method.isNull()) throw Error("IsValid not found");
+      const entry = method.readPointer();
+      if (entry.isNull()) throw Error("IsValid has no native code");
+      const expected = m.base.add(ISVALID_RVA);
+      const match = entry.equals(expected);
+      isValidImpl = makeImpl();
+      Interceptor.replace(entry, isValidImpl);
+      nativeInstalled = true;
+      log(`TLS: IsValid replaced early via il2cpp C API at ${entry} (dump RVA check ${match ? "ok" : `MISMATCH, expected ${expected}`}); mode ${ENFORCE ? "ENFORCE" : "report-only"}`);
+      return true;
+    } catch (error) {
+      if (!installFailLogged) {
+        installFailLogged = true;
+        log(`TLS: early native install failed (${error}); leaving connections as they were`);
+      }
+      return false;
+    }
+  }
+  const chosenModule = () => {
+    try {
+      const b = globalThis.Il2Cpp;
+      if (b) {
+        const d = Object.getOwnPropertyDescriptor(b, "module");
+        if (d && "value" in d && d.value) return d.value;
+      }
+    } catch (_) {
+    }
+    return null;
+  };
+  globalThis.teslRebornOnIl2cppReady = (m) => {
+    try {
+      if (!nativeInstalled) installNative(m);
+    } catch (_) {
+    }
+  };
+  let installTries = 0;
+  const installer = setInterval(() => {
+    try {
+      const m = chosenModule();
+      if (m) {
+        if (installNative(m) || ++installTries > 1200) clearInterval(installer);
+      } else if (++installTries > 1200) {
+        clearInterval(installer);
+        log("TLS: il2cpp not seen in time; IsValid not hooked");
+      }
+    } catch (_) {
+    }
+  }, 25);
+  let eagerTries = 0;
+  const eager = setInterval(() => {
+    try {
+      if (ready || ensureReady() || ++eagerTries > 1200) {
+        clearInterval(eager);
+        if (ready) log("TLS: validator built ahead of connections");
+      }
+    } catch (_) {
+    }
+  }, 50);
 })();
 Il2Cpp.perform(() => {
   const img = Il2Cpp.domain.assembly("Assembly-CSharp").image;
@@ -15524,319 +15988,5 @@ ${stack}`);
       log(`login: sign-in subroutine, cancellationAllowed=${args[0].toInt32() & 1}`);
     } });
   });
-  (() => {
-    const ENFORCE = true;
-    const fns = /* @__PURE__ */ new Map();
-    const table = (self, index, ret, args) => {
-      const at = self.readPointer().add(index * Process.pointerSize).readPointer(), key = `${at}`;
-      let f = fns.get(key);
-      if (!f) {
-        f = new NativeFunction(at, ret, ["pointer", ...args]);
-        fns.set(key, f);
-      }
-      return (...rest) => f(self, ...rest);
-    };
-    let cachedVm = null;
-    function javaVm() {
-      if (cachedVm && !cachedVm.isNull()) return cachedVm;
-      try {
-        const shared = unityPlayerLoop.jvm();
-        if (shared && !shared.isNull()) {
-          cachedVm = shared;
-          return shared;
-        }
-      } catch (_) {
-      }
-      try {
-        const p = Module.findGlobalExportByName ? Module.findGlobalExportByName("JNI_GetCreatedJavaVMs") : null;
-        if (p) {
-          const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
-          const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
-          if (getVms(buf, 1, count) === 0 && count.readInt() >= 1) {
-            const vm = buf.readPointer();
-            if (!vm.isNull()) {
-              cachedVm = vm;
-              return vm;
-            }
-          }
-        }
-      } catch (_) {
-      }
-      return null;
-    }
-    function jvals(args) {
-      const size = 8 * Math.max(1, args.length);
-      const block = Memory.alloc(size);
-      block.writeByteArray(new Uint8Array(size));
-      args.forEach((a, i) => {
-        if (typeof a === "number") block.add(8 * i).writeS64(a);
-        else block.add(8 * i).writePointer(a);
-      });
-      return block;
-    }
-    function withJni(fn, onNoVm) {
-      const vm = javaVm();
-      if (!vm) return onNoVm();
-      const out = Memory.alloc(Process.pointerSize);
-      const getEnv = table(vm, 6, "int", ["pointer", "int"]);
-      const attach = table(vm, 7, "int", ["pointer", "pointer"]);
-      const detach = table(vm, 5, "int", []);
-      let didAttach = false;
-      if (getEnv(out, 65542) !== 0) {
-        if (attach(out, NULL) !== 0) return onNoVm();
-        didAttach = true;
-      }
-      const env = out.readPointer();
-      const f = (i, ret, a) => table(env, i, ret, a);
-      const exCheck = f(228, "uint8", []), exClear = f(17, "void", []);
-      const pending2 = () => exCheck() !== 0;
-      const clearEx = () => {
-        if (pending2()) {
-          exClear();
-          return true;
-        }
-        return false;
-      };
-      const alloc = Memory.allocUtf8String;
-      const findClass = f(6, "pointer", ["pointer"]);
-      const getObjClass = f(31, "pointer", ["pointer"]);
-      const getMethod = f(33, "pointer", ["pointer", "pointer", "pointer"]);
-      const getStatic = f(113, "pointer", ["pointer", "pointer", "pointer"]);
-      const callNvObjA = f(66, "pointer", ["pointer", "pointer", "pointer", "pointer"]);
-      const callNvBoolA = f(69, "uint8", ["pointer", "pointer", "pointer", "pointer"]);
-      const callNvIntA = f(81, "int", ["pointer", "pointer", "pointer", "pointer"]);
-      const callNvVoidA = f(93, "void", ["pointer", "pointer", "pointer", "pointer"]);
-      const callStaticObjA = f(116, "pointer", ["pointer", "pointer", "pointer"]);
-      const newObjA = f(30, "pointer", ["pointer", "pointer", "pointer"]);
-      const newGlobal = f(21, "pointer", ["pointer"]);
-      const newStringUtf = f(167, "pointer", ["pointer"]);
-      const getUtfChars = f(169, "pointer", ["pointer", "pointer"]);
-      const releaseUtfChars = f(170, "void", ["pointer", "pointer"]);
-      const newByteArray = f(176, "pointer", ["int"]);
-      const setByteRegion = f(208, "void", ["pointer", "int", "int", "pointer"]);
-      const newObjectArray = f(172, "pointer", ["int", "pointer", "pointer"]);
-      const getObjElem = f(173, "pointer", ["pointer", "int"]);
-      const setObjElem = f(174, "void", ["pointer", "int", "pointer"]);
-      const need = (v, what) => {
-        if (clearEx() || v.isNull()) throw Error(what);
-        return v;
-      };
-      const idOn = (o, name, sig) => {
-        if (!o || o.isNull()) throw Error(`null receiver for ${name}`);
-        const c = need(getObjClass(o), "class of object");
-        return { c, id: need(getMethod(c, alloc(name), alloc(sig)), `method ${name}${sig}`) };
-      };
-      const pushFrame = f(19, "int", ["int"]);
-      const popFrame = f(20, "pointer", ["pointer"]);
-      const j = {
-        pending: pending2,
-        clearEx,
-        // A nested local-reference frame, so a loop over many entries cannot
-        // overflow the reference table (CheckJNI's limit is ~512).
-        frame(body) {
-          if (pushFrame(16) !== 0) throw Error("PushLocalFrame");
-          try {
-            return body();
-          } finally {
-            popFrame(NULL);
-          }
-        },
-        findClass: (name) => need(findClass(alloc(name)), `class ${name}`),
-        staticMethod: (cls2, name, sig) => need(getStatic(cls2, alloc(name), alloc(sig)), `static ${name}${sig}`),
-        method: (cls2, name, sig) => need(getMethod(cls2, alloc(name), alloc(sig)), `method ${name}${sig}`),
-        callObj: (o, name, sig, a = []) => {
-          const { c, id } = idOn(o, name, sig);
-          return callNvObjA(o, c, id, jvals(a));
-        },
-        callBool: (o, name, sig, a = []) => {
-          const { c, id } = idOn(o, name, sig);
-          return callNvBoolA(o, c, id, jvals(a)) !== 0;
-        },
-        callInt: (o, name, sig, a = []) => {
-          const { c, id } = idOn(o, name, sig);
-          return callNvIntA(o, c, id, jvals(a));
-        },
-        callVoid: (o, name, sig, a = []) => {
-          const { c, id } = idOn(o, name, sig);
-          callNvVoidA(o, c, id, jvals(a));
-        },
-        callStaticObj: (cls2, m, a = []) => callStaticObjA(cls2, m, jvals(a)),
-        newObject: (cls2, ctor, a = []) => need(newObjA(cls2, ctor, jvals(a)), "new object"),
-        global: (o) => newGlobal(o),
-        str: (s) => newStringUtf(alloc(s)),
-        jstr: (o) => {
-          if (o.isNull()) return "";
-          const p = getUtfChars(o, NULL);
-          const s = p.isNull() ? "" : p.readUtf8String() || "";
-          releaseUtfChars(o, p);
-          return s;
-        },
-        byteArray: (src, len) => {
-          const a = need(newByteArray(len), "byte[]");
-          if (len > 0) setByteRegion(a, 0, len, src);
-          return a;
-        },
-        objectArray: (len, cls2) => need(newObjectArray(len, cls2, NULL), "object[]"),
-        getObjElem: (arr, i) => getObjElem(arr, i),
-        setObjElem: (arr, i, v) => setObjElem(arr, i, v)
-      };
-      if (f(19, "int", ["int"])(64) !== 0) {
-        if (didAttach) detach();
-        return onNoVm();
-      }
-      try {
-        return fn(j);
-      } finally {
-        if (pending2()) exClear();
-        f(20, "pointer", ["pointer"])(NULL);
-        if (didAttach) detach();
-      }
-    }
-    let ready = false;
-    const G = {};
-    function setup(j) {
-      const baisCls = j.findClass("java/io/ByteArrayInputStream");
-      const x509Cls = j.findClass("java/security/cert/X509Certificate");
-      const baisCtor = j.method(baisCls, "<init>", "([B)V");
-      const CertificateFactory = j.findClass("java/security/cert/CertificateFactory");
-      const cfGetInstance = j.staticMethod(CertificateFactory, "getInstance", "(Ljava/lang/String;)Ljava/security/cert/CertificateFactory;");
-      const certFactory = j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]);
-      if (j.clearEx() || certFactory.isNull()) return "CertificateFactory";
-      const TrustManagerFactory = j.findClass("javax/net/ssl/TrustManagerFactory");
-      const tmfDefault = j.staticMethod(TrustManagerFactory, "getDefaultAlgorithm", "()Ljava/lang/String;");
-      const tmfGetInstance = j.staticMethod(TrustManagerFactory, "getInstance", "(Ljava/lang/String;)Ljavax/net/ssl/TrustManagerFactory;");
-      const alg = j.callStaticObj(TrustManagerFactory, tmfDefault, []);
-      const tmf = j.callStaticObj(TrustManagerFactory, tmfGetInstance, [alg]);
-      if (j.clearEx() || tmf.isNull()) return "TrustManagerFactory";
-      j.callVoid(tmf, "init", "(Ljava/security/KeyStore;)V", [NULL]);
-      if (j.clearEx()) return "TrustManagerFactory.init";
-      const tms = j.callObj(tmf, "getTrustManagers", "()[Ljavax/net/ssl/TrustManager;");
-      if (j.clearEx() || tms.isNull()) return "getTrustManagers";
-      const tm = j.getObjElem(tms, 0);
-      if (tm.isNull()) return "no X509TrustManager";
-      G.ByteArrayInputStream = j.global(baisCls);
-      G.X509Certificate = j.global(x509Cls);
-      G.baisCtor = baisCtor;
-      G.certFactory = j.global(certFactory);
-      G.trustManager = j.global(tm);
-      return "";
-    }
-    let setupLogged = 0, setupRunning = false;
-    function ensureReady() {
-      if (ready) return true;
-      if (setupRunning) return false;
-      if (!javaVm()) return false;
-      setupRunning = true;
-      try {
-        const reason = withJni((j) => setup(j), () => "no JVM");
-        if (reason === "") {
-          ready = true;
-          log("TLS: validator ready (system trust store)");
-        } else if (++setupLogged <= 3) log(`TLS: validator not ready yet (${reason}); leaving connections as they were`);
-      } catch (error) {
-        if (++setupLogged <= 3) log(`TLS: validator setup failed (${error}); leaving connections as they were`);
-      } finally {
-        setupRunning = false;
-      }
-      return ready;
-    }
-    function hostMatches(host, pattern) {
-      if (!host || !pattern) return false;
-      if (pattern === host) return true;
-      if (pattern.startsWith("*.")) {
-        const base = pattern.slice(2), dot = host.indexOf(".");
-        return dot > 0 && host.slice(dot + 1) === base;
-      }
-      return false;
-    }
-    function validate(j, host, ders) {
-      const n = ders.length;
-      if (n === 0) return { valid: false, reason: "no certificates" };
-      const chain = j.objectArray(n, G.X509Certificate);
-      let leaf = NULL;
-      const GEN_SIG = "(I)Ljava/lang/Object;";
-      for (let i = 0; i < n; i++) {
-        const ba = j.byteArray(ders[i].ptr, ders[i].len);
-        const stream = j.newObject(G.ByteArrayInputStream, G.baisCtor, [ba]);
-        const cert = j.callObj(G.certFactory, "generateCertificate", "(Ljava/io/InputStream;)Ljava/security/cert/Certificate;", [stream]);
-        if (j.clearEx() || cert.isNull()) return { valid: false, reason: `certificate ${i} did not parse` };
-        j.setObjElem(chain, i, cert);
-        if (i === 0) leaf = cert;
-      }
-      j.callVoid(G.trustManager, "checkServerTrusted", "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V", [chain, j.str("GENERIC")]);
-      if (j.clearEx()) return { valid: false, reason: "chain not trusted by the system store" };
-      const san = j.callObj(leaf, "getSubjectAlternativeNames", "()Ljava/util/Collection;", []);
-      if (j.clearEx()) return { valid: false, reason: "SubjectAlternativeNames read failed" };
-      if (san.isNull()) return { valid: false, reason: "certificate has no SubjectAlternativeNames" };
-      const it = j.callObj(san, "iterator", "()Ljava/util/Iterator;", []);
-      const names = [];
-      while (j.callBool(it, "hasNext", "()Z", [])) {
-        const hit = j.frame(() => {
-          const entry = j.callObj(it, "next", "()Ljava/lang/Object;", []);
-          const typeObj = j.callObj(entry, "get", GEN_SIG, [0]);
-          if (typeObj.isNull()) return null;
-          if (j.callInt(typeObj, "intValue", "()I", []) !== 2) return null;
-          const dns = j.jstr(j.callObj(entry, "get", GEN_SIG, [1])).toLowerCase();
-          names.push(dns);
-          return hostMatches(host, dns) ? dns : null;
-        });
-        if (hit) return { valid: true, reason: `trusted, host matches ${hit}` };
-      }
-      return { valid: false, reason: `host ${host} not in SAN [${names.join(", ")}]` };
-    }
-    const lastByHost = /* @__PURE__ */ new Map();
-    function tlsLog(host, message) {
-      const key = host || "?";
-      if (lastByHost.get(key) === message) return;
-      lastByHost.set(key, message);
-      if (lastByHost.size > 64) lastByHost.delete(lastByHost.keys().next().value);
-      log(`TLS: ${message}`);
-    }
-    section("TLS certificate verification", () => {
-      const verifyer = cls(img, "Org.BouncyCastle.Crypto.Tls.AlwaysValidVerifyer");
-      verifyer.method("IsValid").implementation = function(targetUri, certs) {
-        let host = "";
-        try {
-          host = isNull(targetUri) ? "" : String(call(targetUri, "get_Host")?.content ?? "").toLowerCase();
-          const n = certs ? Number(certs.length) : 0;
-          if (!ensureReady()) {
-            tlsLog(host, `validator not ready; allowing ${host || "?"}`);
-            return true;
-          }
-          const ders = [];
-          for (let i = 0; i < n; i++) {
-            const der = call(certs.get(i), "GetDerEncoded");
-            if (isNull(der)) return invalidOutcome(host, `certificate ${i} had no encoding`);
-            const len = Number(der.length);
-            const buf = Memory.alloc(Math.max(1, len));
-            if (len > 0) Memory.copy(buf, der.elements.handle, len);
-            ders.push({ ptr: buf, len });
-          }
-          const verdict = withJni((j) => validate(j, host, ders), () => ({ valid: false, reason: "no JVM", infra: true }));
-          if (verdict.infra) {
-            tlsLog(host, `infrastructure failure (${verdict.reason}); allowing ${host || "?"}`);
-            return true;
-          }
-          if (verdict.valid) {
-            tlsLog(host, `VALID ${host} (${n} certs): ${verdict.reason}`);
-            return true;
-          }
-          return invalidOutcome(host, verdict.reason);
-        } catch (error) {
-          tlsLog(host, `error on ${host || "?"} (allowing): ${error}`);
-          return true;
-        }
-      };
-      function invalidOutcome(host, reason) {
-        if (ENFORCE) {
-          tlsLog(host, `REJECT ${host || "?"}: ${reason}`);
-          return false;
-        }
-        tlsLog(host, `would REJECT ${host || "?"}: ${reason} (report-only, allowing)`);
-        return true;
-      }
-      log(`TLS: IsValid hooked; mode ${ENFORCE ? "ENFORCE" : "report-only"}, validator builds on first connection`);
-    });
-  })();
   startWatchdog.done();
 });

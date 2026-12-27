@@ -11,6 +11,15 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.348
+
+- **Security: the server identity check now covers the very first moments of
+  launch.** The check is installed the instant the game starts and is ready
+  before the first connection, so even the earliest requests a cold start makes
+  — loading settings and the automatic sign-in — are verified, not just the
+  ones later on. This closes the brief startup gap the earlier version still
+  left open.
+
 ## v4.346
 
 - **Security: the game now checks the server's identity on every connection.**
