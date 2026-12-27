@@ -11,6 +11,13 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.340 (test)
+
+- Continues bringing back the server-certificate check: a test build that
+  records more detail about the check on the phone to pin down a start-up
+  problem. Still measuring only — no connection is refused and nothing you
+  see changes.
+
 ## v4.339 (test)
 
 - The server-certificate check now actually runs on the phone (v4.338 could
