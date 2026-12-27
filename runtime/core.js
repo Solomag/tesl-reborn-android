@@ -15686,9 +15686,19 @@ ${stack}`);
       G.X509Certificate = j.global(j.findClass("java/security/cert/X509Certificate"));
       G.baisCtor = j.method(G.ByteArrayInputStream, "<init>", "([B)V");
       dbg(`BAIS ctor ${P(G.baisCtor)}`);
+      try {
+        const s = j.str("X.509");
+        dbg(`str probe ${P(s)} -> "${j.jstr(s)}"`);
+      } catch (e) {
+        dbg(`str probe threw ${e}`);
+      }
       const CertificateFactory = j.findClass("java/security/cert/CertificateFactory");
+      dbg(`CF class ${P(CertificateFactory)}`);
       const cfGetInstance = j.staticMethod(CertificateFactory, "getInstance", "(Ljava/lang/String;)Ljava/security/cert/CertificateFactory;");
-      G.certFactory = j.global(j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]));
+      dbg(`CF getInstance id ${P(cfGetInstance)}`);
+      const cf0 = j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]);
+      dbg(`CF instance ${P(cf0)} exc=${j.pending()}`);
+      G.certFactory = j.global(cf0);
       if (j.clearEx() || G.certFactory.isNull()) return "CertificateFactory";
       dbg(`certFactory ${P(G.certFactory)}`);
       const TrustManagerFactory = j.findClass("javax/net/ssl/TrustManagerFactory");

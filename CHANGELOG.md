@@ -11,6 +11,12 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.342 (test)
+
+- Internal diagnostic test build that pinpoints exactly which step of the
+  certificate check needs adjusting on the phone. Still measuring only — no
+  connection is refused and nothing you see changes.
+
 ## v4.341 (test)
 
 - Fixes the start-up problem the last test builds were tracking: the
