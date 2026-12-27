@@ -13421,16 +13421,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "Strengthens the connection to the game server: the app now verifies the server's security certificate, so your login can no longer be intercepted on an untrusted network. Nothing else changes.",
-    ru: "\u0423\u0441\u0438\u043B\u0435\u043D\u043E \u0441\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u0435 \u0441 \u0441\u0435\u0440\u0432\u0435\u0440\u043E\u043C \u0438\u0433\u0440\u044B: \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0442\u0435\u043F\u0435\u0440\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u044F\u0435\u0442 \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u043A\u0430\u0442 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438 \u0441\u0435\u0440\u0432\u0435\u0440\u0430, \u043F\u043E\u044D\u0442\u043E\u043C\u0443 \u0432\u0430\u0448 \u0432\u0445\u043E\u0434 \u043D\u0435\u043B\u044C\u0437\u044F \u043F\u0435\u0440\u0435\u0445\u0432\u0430\u0442\u0438\u0442\u044C \u0432 \u043D\u0435\u0434\u043E\u0432\u0435\u0440\u0435\u043D\u043D\u043E\u0439 \u0441\u0435\u0442\u0438. \u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
-    de: "St\xE4rkt die Verbindung zum Spielserver: Die App pr\xFCft jetzt das Sicherheitszertifikat des Servers, sodass Ihr Login in einem nicht vertrauensw\xFCrdigen Netzwerk nicht mehr abgefangen werden kann. Sonst \xE4ndert sich nichts.",
-    es: "Refuerza la conexi\xF3n con el servidor del juego: la aplicaci\xF3n ahora verifica el certificado de seguridad del servidor, de modo que tu inicio de sesi\xF3n ya no puede interceptarse en una red no confiable. No cambia nada m\xE1s.",
-    fr: "Renforce la connexion au serveur du jeu : l'application v\xE9rifie d\xE9sormais le certificat de s\xE9curit\xE9 du serveur, de sorte que votre connexion ne peut plus \xEAtre intercept\xE9e sur un r\xE9seau non fiable. Rien d'autre ne change.",
-    it: "Rafforza la connessione al server di gioco: l'app ora verifica il certificato di sicurezza del server, cos\xEC il tuo accesso non pu\xF2 pi\xF9 essere intercettato su una rete non attendibile. Nient'altro cambia.",
-    pl: "Wzmacnia po\u0142\u0105czenie z serwerem gry: aplikacja sprawdza teraz certyfikat bezpiecze\u0144stwa serwera, dzi\u0119ki czemu Twoje logowanie nie mo\u017Ce ju\u017C zosta\u0107 przechwycone w niezaufanej sieci. Nic poza tym si\u0119 nie zmienia.",
-    pt: "Refor\xE7a a conex\xE3o com o servidor do jogo: o aplicativo agora verifica o certificado de seguran\xE7a do servidor, de modo que seu login n\xE3o pode mais ser interceptado em uma rede n\xE3o confi\xE1vel. Nada mais muda.",
-    tr: "Oyun sunucusuna ba\u011Flant\u0131y\u0131 g\xFC\xE7lendirir: uygulama art\u0131k sunucunun g\xFCvenlik sertifikas\u0131n\u0131 do\u011Fruluyor, b\xF6ylece oturum a\xE7ma bilgileriniz g\xFCvenilmeyen bir a\u011Fda art\u0131k ele ge\xE7irilemez. Ba\u015Fka bir \u015Fey de\u011Fi\u015Fmiyor.",
-    zh: "\u52A0\u5F3A\u4E0E\u6E38\u620F\u670D\u52A1\u5668\u7684\u8FDE\u63A5\uFF1A\u5E94\u7528\u73B0\u5728\u4F1A\u9A8C\u8BC1\u670D\u52A1\u5668\u7684\u5B89\u5168\u8BC1\u4E66\uFF0C\u56E0\u6B64\u5728\u4E0D\u53D7\u4FE1\u4EFB\u7684\u7F51\u7EDC\u4E0A\u60A8\u7684\u767B\u5F55\u4FE1\u606F\u4E0D\u4F1A\u518D\u88AB\u622A\u83B7\u3002\u5176\u4ED6\u6CA1\u6709\u53D8\u5316\u3002"
+    en: "Prepares an upcoming security update. No visible change in this test build yet.",
+    ru: "\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0430 \u043A \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044E \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438. \u0412 \u044D\u0442\u043E\u0439 \u0442\u0435\u0441\u0442\u043E\u0432\u043E\u0439 \u0441\u0431\u043E\u0440\u043A\u0435 \u043F\u043E\u043A\u0430 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
+    de: "Bereitet ein kommendes Sicherheitsupdate vor. In diesem Test-Build \xE4ndert sich noch nichts Sichtbares.",
+    es: "Prepara una pr\xF3xima actualizaci\xF3n de seguridad. En esta versi\xF3n de prueba a\xFAn no hay cambios visibles.",
+    fr: "Pr\xE9pare une prochaine mise \xE0 jour de s\xE9curit\xE9. Rien de visible ne change encore dans cette version de test.",
+    it: "Prepara un prossimo aggiornamento di sicurezza. In questa build di prova non cambia ancora nulla di visibile.",
+    pl: "Przygotowuje nadchodz\u0105c\u0105 aktualizacj\u0119 zabezpiecze\u0144. W tej wersji testowej nic widocznego jeszcze si\u0119 nie zmienia.",
+    pt: "Prepara uma pr\xF3xima atualiza\xE7\xE3o de seguran\xE7a. Nesta vers\xE3o de teste ainda n\xE3o h\xE1 mudan\xE7a vis\xEDvel.",
+    tr: "Yakla\u015Fan bir g\xFCvenlik g\xFCncellemesini haz\u0131rlar. Bu test s\xFCr\xFCm\xFCnde hen\xFCz g\xF6r\xFCn\xFCr bir de\u011Fi\u015Fiklik yok.",
+    zh: "\u4E3A\u5373\u5C06\u5230\u6765\u7684\u5B89\u5168\u66F4\u65B0\u505A\u51C6\u5907\u3002\u6B64\u6D4B\u8BD5\u7248\u6682\u65E0\u53EF\u89C1\u53D8\u5316\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
@@ -15520,110 +15520,261 @@ ${stack}`);
       log(`login: sign-in subroutine, cancellationAllowed=${args[0].toInt32() & 1}`);
     } });
   });
-  section("TLS certificate verification", () => {
-    const ENFORCE = true;
-    const verifyer = cls(img, "Org.BouncyCastle.Crypto.Tls.AlwaysValidVerifyer");
-    function hostMatches(host, pattern) {
-      host = String(host).toLowerCase().replace(/\.$/, "");
-      pattern = String(pattern).toLowerCase().replace(/\.$/, "");
-      if (!host || !pattern) return false;
-      if (pattern.indexOf("*") < 0) return host === pattern;
-      if (!pattern.startsWith("*.")) return false;
-      const rest = pattern.slice(1);
-      const dot = host.indexOf(".");
-      if (dot < 0) return false;
-      return host.slice(dot) === rest && host.slice(0, dot).length > 0;
-    }
-    function il2cppBytesToJava(arr) {
-      const len = arr.length;
-      const buf = arr.elements.readByteArray(len);
-      const view = new Int8Array(buf);
-      const js = new Array(len);
-      for (let i = 0; i < len; i++) js[i] = view[i];
-      return Java.array("byte", js);
-    }
-    verifyer.method("IsValid").implementation = function(targetUri, certs) {
-      let host = "?";
+  (() => {
+    const ENFORCE = false;
+    const fns = /* @__PURE__ */ new Map();
+    const table = (self, index, ret, args) => {
+      const at = self.readPointer().add(index * Process.pointerSize).readPointer(), key = `${at}`;
+      let f = fns.get(key);
+      if (!f) {
+        f = new NativeFunction(at, ret, ["pointer", ...args]);
+        fns.set(key, f);
+      }
+      return (...rest) => f(self, ...rest);
+    };
+    let cachedVm = null;
+    function javaVm() {
+      if (cachedVm && !cachedVm.isNull()) return cachedVm;
       try {
-        host = String(targetUri.method("get_Host").invoke());
+        const p = Module.findExportByName(null, "JNI_GetCreatedJavaVMs");
+        if (!p) return null;
+        const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
+        const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
+        if (getVms(buf, 1, count) === 0 && count.readInt() >= 1) {
+          const vm = buf.readPointer();
+          if (!vm.isNull()) {
+            cachedVm = vm;
+            return vm;
+          }
+        }
       } catch (_) {
       }
-      let ok = false, reason = "";
-      try {
-        if (typeof Java === "undefined" || !Java.available) {
-          reason = "Java runtime unavailable";
-        } else if (!certs || certs.length < 1) {
-          reason = "empty certificate chain";
-        } else {
-          Java.perform(() => {
-            const CertificateFactory = Java.use("java.security.cert.CertificateFactory");
-            const ByteArrayInputStream = Java.use("java.io.ByteArrayInputStream");
-            const TrustManagerFactory = Java.use("javax.net.ssl.TrustManagerFactory");
-            const X509TrustManager = Java.use("javax.net.ssl.X509TrustManager");
-            const X509Certificate = Java.use("java.security.cert.X509Certificate");
-            const KeyStore = Java.use("java.security.KeyStore");
-            const Integer = Java.use("java.lang.Integer");
-            const cf = CertificateFactory.getInstance("X.509");
-            const n = certs.length;
-            const chain = [];
-            for (let i = 0; i < n; i++) {
-              const der = certs.get(i).method("GetDerEncoded").invoke();
-              const bais = ByteArrayInputStream.$new(il2cppBytesToJava(der));
-              chain.push(Java.cast(cf.generateCertificate(bais), X509Certificate));
-            }
-            const javaChain = Java.array("java.security.cert.X509Certificate", chain);
-            const tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            tmf.init.overload("java.security.KeyStore").call(tmf, Java.cast(null, KeyStore));
-            const tms = tmf.getTrustManagers();
-            let x509tm = null;
-            for (let i = 0; i < tms.length; i++) {
-              try {
-                x509tm = Java.cast(tms[i], X509TrustManager);
-                break;
-              } catch (_) {
-              }
-            }
-            if (!x509tm) {
-              reason = "no system X509 trust manager";
-              return;
-            }
-            x509tm.checkServerTrusted(javaChain, "GENERIC");
-            const leaf = chain[0];
-            let names = [], sawDns = false;
-            try {
-              const sans = leaf.getSubjectAlternativeNames();
-              if (sans) {
-                const it = sans.iterator();
-                while (it.hasNext()) {
-                  const entry = Java.cast(it.next(), Java.use("java.util.List"));
-                  const type = Java.cast(entry.get(0), Integer).intValue();
-                  if (type === 2) {
-                    sawDns = true;
-                    names.push(String(entry.get(1)));
-                  }
-                }
-              }
-            } catch (_) {
-            }
-            if (!sawDns) {
-              const dn = String(leaf.getSubjectX500Principal().getName());
-              const m = dn.match(/CN=([^,]+)/i);
-              if (m) names.push(m[1]);
-            }
-            ok = names.some((p) => hostMatches(host, p));
-            if (!ok) reason = `hostname ${host} not in [${names.join(", ")}]`;
-          });
+      return null;
+    }
+    function jvals(args) {
+      const block = Memory.alloc(8 * Math.max(1, args.length));
+      args.forEach((a, i) => {
+        if (typeof a === "number") block.add(8 * i).writeS64(a);
+        else block.add(8 * i).writePointer(a);
+      });
+      return block;
+    }
+    function withJni(fn, onNoVm) {
+      const vm = javaVm();
+      if (!vm) return onNoVm();
+      const out = Memory.alloc(Process.pointerSize);
+      const getEnv = table(vm, 6, "int", ["pointer", "int"]);
+      const attach = table(vm, 7, "int", ["pointer", "pointer"]);
+      if (getEnv(out, 65542) !== 0 && attach(out, NULL) !== 0) return onNoVm();
+      const env = out.readPointer();
+      const f = (i, ret, a) => table(env, i, ret, a);
+      const exCheck = f(228, "uint8", []), exClear = f(17, "void", []);
+      const pending2 = () => exCheck() !== 0;
+      const clearEx = () => {
+        if (pending2()) {
+          exClear();
+          return true;
         }
-      } catch (e) {
-        reason = `check failed: ${e}`;
+        return false;
+      };
+      const alloc = Memory.allocUtf8String;
+      const findClass = f(6, "pointer", ["pointer"]);
+      const getObjClass = f(31, "pointer", ["pointer"]);
+      const getMethod = f(33, "pointer", ["pointer", "pointer", "pointer"]);
+      const getStatic = f(113, "pointer", ["pointer", "pointer", "pointer"]);
+      const callObjA = f(36, "pointer", ["pointer", "pointer", "pointer"]);
+      const callBoolA = f(39, "uint8", ["pointer", "pointer", "pointer"]);
+      const callIntA = f(51, "int", ["pointer", "pointer", "pointer"]);
+      const callVoidA = f(63, "void", ["pointer", "pointer", "pointer"]);
+      const callStaticObjA = f(116, "pointer", ["pointer", "pointer", "pointer"]);
+      const newObjA = f(30, "pointer", ["pointer", "pointer", "pointer"]);
+      const newGlobal = f(21, "pointer", ["pointer"]);
+      const newStringUtf = f(166, "pointer", ["pointer"]);
+      const getUtfChars = f(168, "pointer", ["pointer", "pointer"]);
+      const releaseUtfChars = f(169, "void", ["pointer", "pointer"]);
+      const newByteArray = f(175, "pointer", ["int"]);
+      const setByteRegion = f(207, "void", ["pointer", "int", "int", "pointer"]);
+      const newObjectArray = f(171, "pointer", ["int", "pointer", "pointer"]);
+      const getObjElem = f(172, "pointer", ["pointer", "int"]);
+      const setObjElem = f(173, "void", ["pointer", "int", "pointer"]);
+      const need = (v, what) => {
+        if (clearEx() || v.isNull()) throw Error(what);
+        return v;
+      };
+      const j = {
+        pending: pending2,
+        clearEx,
+        findClass: (name) => need(findClass(alloc(name)), `class ${name}`),
+        classOf: (o) => getObjClass(o),
+        method: (cls2, name, sig) => need(getMethod(cls2, alloc(name), alloc(sig)), `method ${name}${sig}`),
+        staticMethod: (cls2, name, sig) => need(getStatic(cls2, alloc(name), alloc(sig)), `static ${name}${sig}`),
+        callObj: (o, m, a = []) => callObjA(o, m, jvals(a)),
+        callBool: (o, m, a = []) => callBoolA(o, m, jvals(a)) !== 0,
+        callInt: (o, m, a = []) => callIntA(o, m, jvals(a)),
+        callVoid: (o, m, a = []) => callVoidA(o, m, jvals(a)),
+        callStaticObj: (cls2, m, a = []) => callStaticObjA(cls2, m, jvals(a)),
+        newObject: (cls2, ctor, a = []) => need(newObjA(cls2, ctor, jvals(a)), "new object"),
+        global: (o) => newGlobal(o),
+        str: (s) => newStringUtf(alloc(s)),
+        jstr: (o) => {
+          if (o.isNull()) return "";
+          const p = getUtfChars(o, NULL);
+          const s = p.isNull() ? "" : p.readUtf8String() || "";
+          releaseUtfChars(o, p);
+          return s;
+        },
+        byteArray: (src, len) => {
+          const a = need(newByteArray(len), "byte[]");
+          if (len > 0) setByteRegion(a, 0, len, src);
+          return a;
+        },
+        objectArray: (len, cls2) => need(newObjectArray(len, cls2, NULL), "object[]"),
+        getObjElem: (arr, i) => getObjElem(arr, i),
+        setObjElem: (arr, i, v) => setObjElem(arr, i, v)
+      };
+      if (f(19, "int", ["int"])(64) !== 0) return onNoVm();
+      try {
+        return fn(j);
+      } finally {
+        if (pending2()) exClear();
+        f(20, "pointer", ["pointer"])(NULL);
       }
-      if (!ok) {
-        log(`TLS: REJECT ${host} (${reason})${ENFORCE ? "" : " [log-only, allowing]"}`);
-        return ENFORCE ? false : true;
+    }
+    let ready = false;
+    const G = {};
+    function setup(j) {
+      G.ByteArrayInputStream = j.global(j.findClass("java/io/ByteArrayInputStream"));
+      G.X509Certificate = j.global(j.findClass("java/security/cert/X509Certificate"));
+      G.baisCtor = j.method(G.ByteArrayInputStream, "<init>", "([B)V");
+      const CertificateFactory = j.findClass("java/security/cert/CertificateFactory");
+      G.cfGenerate = j.method(CertificateFactory, "generateCertificate", "(Ljava/io/InputStream;)Ljava/security/cert/Certificate;");
+      const cfGetInstance = j.staticMethod(CertificateFactory, "getInstance", "(Ljava/lang/String;)Ljava/security/cert/CertificateFactory;");
+      G.certFactory = j.global(j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]));
+      if (j.clearEx() || G.certFactory.isNull()) return "CertificateFactory";
+      const TrustManagerFactory = j.findClass("javax/net/ssl/TrustManagerFactory");
+      const tmfDefault = j.staticMethod(TrustManagerFactory, "getDefaultAlgorithm", "()Ljava/lang/String;");
+      const tmfGetInstance = j.staticMethod(TrustManagerFactory, "getInstance", "(Ljava/lang/String;)Ljavax/net/ssl/TrustManagerFactory;");
+      const alg = j.callStaticObj(TrustManagerFactory, tmfDefault, []);
+      const tmf = j.callStaticObj(TrustManagerFactory, tmfGetInstance, [alg]);
+      if (j.clearEx() || tmf.isNull()) return "TrustManagerFactory";
+      j.callVoid(tmf, j.method(TrustManagerFactory, "init", "(Ljava/security/KeyStore;)V"), [NULL]);
+      if (j.clearEx()) return "TrustManagerFactory.init";
+      const tms = j.callObj(tmf, j.method(TrustManagerFactory, "getTrustManagers", "()[Ljavax/net/ssl/TrustManager;"), []);
+      if (j.clearEx() || tms.isNull()) return "getTrustManagers";
+      const X509TrustManager = j.findClass("javax/net/ssl/X509TrustManager");
+      G.trustManager = j.global(j.getObjElem(tms, 0));
+      if (G.trustManager.isNull()) return "no X509TrustManager";
+      G.checkServerTrusted = j.method(X509TrustManager, "checkServerTrusted", "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V");
+      G.getSAN = j.method(G.X509Certificate, "getSubjectAlternativeNames", "()Ljava/util/Collection;");
+      const Collection = j.findClass("java/util/Collection");
+      G.collIterator = j.method(Collection, "iterator", "()Ljava/util/Iterator;");
+      const Iterator = j.findClass("java/util/Iterator");
+      G.itHasNext = j.method(Iterator, "hasNext", "()Z");
+      G.itNext = j.method(Iterator, "next", "()Ljava/lang/Object;");
+      const List = j.findClass("java/util/List");
+      G.listGet = j.method(List, "get", "(I)Ljava/lang/Object;");
+      const Integer = j.findClass("java/lang/Integer");
+      G.intValue = j.method(Integer, "intValue", "()I");
+      return "";
+    }
+    function hostMatches(host, pattern) {
+      if (!host || !pattern) return false;
+      if (pattern === host) return true;
+      if (pattern.startsWith("*.")) {
+        const base = pattern.slice(2), dot = host.indexOf(".");
+        return dot > 0 && host.slice(dot + 1) === base;
       }
-      return true;
-    };
-    log("TLS certificate verification installed (system trust store + hostname)");
-  });
+      return false;
+    }
+    function validate(j, host, ders) {
+      const n = ders.length;
+      if (n === 0) return { valid: false, reason: "no certificates" };
+      const chain = j.objectArray(n, G.X509Certificate);
+      let leaf = NULL;
+      for (let i = 0; i < n; i++) {
+        const ba = j.byteArray(ders[i].ptr, ders[i].len);
+        const stream = j.newObject(G.ByteArrayInputStream, G.baisCtor, [ba]);
+        const cert = j.callObj(G.certFactory, G.cfGenerate, [stream]);
+        if (j.clearEx() || cert.isNull()) return { valid: false, reason: `certificate ${i} did not parse` };
+        j.setObjElem(chain, i, cert);
+        if (i === 0) leaf = cert;
+      }
+      j.callVoid(G.trustManager, G.checkServerTrusted, [chain, j.str("GENERIC")]);
+      if (j.clearEx()) return { valid: false, reason: "chain not trusted by the system store" };
+      const san = j.callObj(leaf, G.getSAN, []);
+      if (j.clearEx()) return { valid: false, reason: "SubjectAlternativeNames read failed" };
+      if (san.isNull()) return { valid: false, reason: "certificate has no SubjectAlternativeNames" };
+      const it = j.callObj(san, G.collIterator, []);
+      const names = [];
+      while (j.callBool(it, G.itHasNext, [])) {
+        const entry = j.callObj(it, G.itNext, []);
+        const typeObj = j.callObj(entry, G.listGet, [0]);
+        if (typeObj.isNull()) continue;
+        if (j.callInt(typeObj, G.intValue, []) !== 2) continue;
+        const dns = j.jstr(j.callObj(entry, G.listGet, [1])).toLowerCase();
+        names.push(dns);
+        if (hostMatches(host, dns)) return { valid: true, reason: `trusted, host matches ${dns}` };
+      }
+      return { valid: false, reason: `host ${host} not in SAN [${names.join(", ")}]` };
+    }
+    const lastByHost = /* @__PURE__ */ new Map();
+    function tlsLog(host, message) {
+      const key = host || "?";
+      if (lastByHost.get(key) === message) return;
+      lastByHost.set(key, message);
+      if (lastByHost.size > 64) lastByHost.delete(lastByHost.keys().next().value);
+      log(`TLS: ${message}`);
+    }
+    section("TLS certificate verification", () => {
+      const verifyer = cls(img, "Org.BouncyCastle.Crypto.Tls.AlwaysValidVerifyer");
+      try {
+        const reason = withJni((j) => setup(j), () => "no JVM");
+        ready = reason === "";
+        log(ready ? "TLS: validator ready (system trust store)" : `TLS: validator unavailable (${reason}); leaving connections as they were`);
+      } catch (error) {
+        ready = false;
+        log(`TLS: validator setup failed (${error}); leaving connections as they were`);
+      }
+      verifyer.method("IsValid").implementation = function(targetUri, certs) {
+        let host = "";
+        try {
+          host = isNull(targetUri) ? "" : String(call(targetUri, "get_Host")?.content ?? "").toLowerCase();
+          const n = certs ? Number(certs.length) : 0;
+          if (!ready) {
+            tlsLog(host, `validator unavailable; allowing ${host || "?"}`);
+            return true;
+          }
+          const ders = [];
+          for (let i = 0; i < n; i++) {
+            const der = call(certs.get(i), "GetDerEncoded");
+            if (isNull(der)) return invalidOutcome(host, `certificate ${i} had no encoding`);
+            ders.push({ ptr: der.elements.handle, len: Number(der.length) });
+          }
+          const verdict = withJni((j) => validate(j, host, ders), () => ({ valid: false, reason: "no JVM", infra: true }));
+          if (verdict.infra) {
+            tlsLog(host, `infrastructure failure (${verdict.reason}); allowing ${host || "?"}`);
+            return true;
+          }
+          if (verdict.valid) {
+            tlsLog(host, `VALID ${host} (${n} certs): ${verdict.reason}`);
+            return true;
+          }
+          return invalidOutcome(host, verdict.reason);
+        } catch (error) {
+          tlsLog(host, `error on ${host || "?"} (allowing): ${error}`);
+          return true;
+        }
+      };
+      function invalidOutcome(host, reason) {
+        if (ENFORCE) {
+          tlsLog(host, `REJECT ${host || "?"}: ${reason}`);
+          return false;
+        }
+        tlsLog(host, `would REJECT ${host || "?"}: ${reason} (report-only, allowing)`);
+        return true;
+      }
+      log(`TLS: IsValid hooked; mode ${ENFORCE ? "ENFORCE" : "report-only"}, validator ${ready ? "ready" : "unavailable"}`);
+    });
+  })();
   startWatchdog.done();
 });
