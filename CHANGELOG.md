@@ -11,7 +11,7 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
-## v4.348
+## v4.348 — Stable
 
 - **Security: the server identity check now covers the very first moments of
   launch.** The check is installed the instant the game starts and is ready
@@ -86,7 +86,7 @@ goes up when a new APK is needed), the second the patch. A Builder is
   every connection. It is pulled while it is reworked, and will return.
   If the game could not reach the server, it works again now.
 
-## v4.335 — Stable
+## v4.335
 
 - Fixes a freeze in French: in a match with the card Call Dragon (*Allié
   draconique*) the game stopped and closed. The game's own French text of
