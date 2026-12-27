@@ -5905,6 +5905,111 @@ void finish (void) { finished = 1; }
     return 1;
   }
   const ISVALID_RVA = 19509964;
+  const ISVALID_BODY = [224, 3, 0, 50, 192, 3, 95, 214];
+  function looksLikeIsValid(addr) {
+    try {
+      const bytes = new Uint8Array(addr.readByteArray(8));
+      return ISVALID_BODY.every((b, i) => bytes[i] === b);
+    } catch (_) {
+      return false;
+    }
+  }
+  let rvaAssetState;
+  const rvaAssetNoted = /* @__PURE__ */ new Set();
+  const noteRva = (why) => {
+    if (rvaAssetNoted.size < 8 && !rvaAssetNoted.has(why)) {
+      rvaAssetNoted.add(why);
+      try {
+        log(`TLS: IsValid RVA asset ${why}`);
+      } catch (_) {
+      }
+    }
+  };
+  function apkFromModule(m) {
+    const p = m && m.path || "";
+    const bang = p.indexOf(".apk!");
+    if (bang >= 0) return p.slice(0, bang + 4);
+    const mm = p.match(/^(.*)\/lib\/[^/]+\/[^/]+$/);
+    return mm ? `${mm[1]}/base.apk` : "";
+  }
+  function latin1(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let s = "";
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return s;
+  }
+  function readSmallStoredEntry(apk, name) {
+    let f = null;
+    try {
+      f = new File(apk, "rb");
+      f.seek(0, File.SEEK_END);
+      const length = f.tell();
+      const tail = Math.min(length, 65536);
+      if (tail < 22) return null;
+      f.seek(length - tail);
+      const view = new DataView(f.readBytes(tail));
+      let eocd = -1;
+      for (let i = tail - 22; i >= 0; i--) if (view.getUint32(i, true) === 101010256) {
+        eocd = i;
+        break;
+      }
+      if (eocd < 0) return null;
+      const count = view.getUint16(eocd + 10, true);
+      let at = view.getUint32(eocd + 16, true);
+      for (let i = 0; i < count; i++) {
+        f.seek(at);
+        const head = new DataView(f.readBytes(46));
+        if (head.getUint32(0, true) !== 33639248) return null;
+        const method = head.getUint16(10, true), size = head.getUint32(24, true);
+        const nameLen = head.getUint16(28, true), extraLen = head.getUint16(30, true), commentLen = head.getUint16(32, true);
+        const offset = head.getUint32(42, true);
+        f.seek(at + 46);
+        const entryName = latin1(f.readBytes(nameLen));
+        at += 46 + nameLen + extraLen + commentLen;
+        if (entryName !== name) continue;
+        if (method !== 0 || !(size > 0) || size >= 4096) return null;
+        f.seek(offset);
+        const lh = new DataView(f.readBytes(30));
+        const dataAt = offset + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+        f.seek(dataAt);
+        return f.readBytes(size);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        f?.close();
+      } catch (_) {
+      }
+    }
+  }
+  function assetIsValidRva(apkHint) {
+    if (rvaAssetState !== void 0) return rvaAssetState;
+    rvaAssetState = null;
+    try {
+      const apk = apkHint || (typeof apkPath === "function" ? apkPath() : "");
+      if (!apk) {
+        noteRva("skipped: no apk path yet");
+        rvaAssetState = void 0;
+        return null;
+      }
+      const bytes = readSmallStoredEntry(apk, "assets/tesl-reborn/tls.json");
+      if (!bytes) {
+        noteRva("absent (pre-change APK); using built-in RVA");
+        return null;
+      }
+      const v = JSON.parse(latin1(bytes));
+      const n = typeof v.isValidRva === "string" ? Number(v.isValidRva) : v.isValidRva;
+      if (Number.isSafeInteger(n) && n > 0) {
+        rvaAssetState = n;
+        noteRva(`0x${n.toString(16)}`);
+      } else noteRva("malformed");
+    } catch (error) {
+      noteRva(`read failed (${error})`);
+    }
+    return rvaAssetState;
+  }
   const api = {};
   const apiFn = (m, name, ret, args) => {
     const p = m.findExportByName(name);
@@ -6009,6 +6114,17 @@ void finish (void) { finished = 1; }
       api.domainGet = apiFn(m, "il2cpp_domain_get", "pointer", []);
       api.domainAssemblies = apiFn(m, "il2cpp_domain_get_assemblies", "pointer", ["pointer", "pointer"]);
       api.assemblyImage = apiFn(m, "il2cpp_assembly_get_image", "pointer", ["pointer"]);
+      const assetRva = assetIsValidRva(apkFromModule(m));
+      const rva = assetRva != null ? assetRva : ISVALID_RVA;
+      const exact = m.base.add(rva);
+      if (looksLikeIsValid(exact)) {
+        isValidImpl = makeImpl();
+        Interceptor.replace(exact, isValidImpl);
+        nativeInstalled = true;
+        log(`TLS: IsValid replaced at exact address ${exact} (base ${m.base} + 0x${rva.toString(16)}, ${assetRva != null ? "apk asset" : "built-in"} rva); mode ${ENFORCE ? "ENFORCE" : "report-only"}`);
+        return true;
+      }
+      log(`TLS: no return-true body at ${exact} (0x${rva.toString(16)}); resolving IsValid by name instead`);
       const domain = api.domainGet();
       const sizeOut = Memory.alloc(Process.pointerSize);
       const assemblies = api.domainAssemblies(domain, sizeOut);
@@ -6029,12 +6145,10 @@ void finish (void) { finished = 1; }
       if (method.isNull()) throw Error("IsValid not found");
       const entry = method.readPointer();
       if (entry.isNull()) throw Error("IsValid has no native code");
-      const expected = m.base.add(ISVALID_RVA);
-      const match = entry.equals(expected);
       isValidImpl = makeImpl();
       Interceptor.replace(entry, isValidImpl);
       nativeInstalled = true;
-      log(`TLS: IsValid replaced early via il2cpp C API at ${entry} (dump RVA check ${match ? "ok" : `MISMATCH, expected ${expected}`}); mode ${ENFORCE ? "ENFORCE" : "report-only"}`);
+      log(`TLS: IsValid replaced by name at ${entry} (exact-address check ${entry.equals(exact) ? "ok" : `MISMATCH, expected ${exact}`}); mode ${ENFORCE ? "ENFORCE" : "report-only"}`);
       return true;
     } catch (error) {
       if (!installFailLogged) {
@@ -8752,7 +8866,7 @@ void onLeave (GumInvocationContext * ic) {
     });
   }
   section("payload from the apk", () => {
-    const apk = apkPath();
+    const apk = apkPath2();
     if (!apk) {
       log("payload: the apk was not found");
       return;
@@ -8885,7 +8999,7 @@ void onLeave (GumInvocationContext * ic) {
     }
   });
   section("emojis from the plugin archive", () => schedule(2e4, fetchEmojis, "emoji check"));
-  function apkPath() {
+  function apkPath2() {
     try {
       const f = new File("/proc/self/maps", "rb");
       let line = "";
@@ -13917,16 +14031,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "A reliability improvement to the recent security update. Nothing changes in how you play.",
-    ru: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u0435 \u043D\u0430\u0434\u0451\u0436\u043D\u043E\u0441\u0442\u0438 \u043D\u0435\u0434\u0430\u0432\u043D\u0435\u0433\u043E \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438. \u0412 \u0438\u0433\u0440\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
-    de: "Eine Zuverl\xE4ssigkeitsverbesserung des j\xFCngsten Sicherheitsupdates. Am Spiel \xE4ndert sich nichts.",
-    es: "Una mejora de fiabilidad de la reciente actualizaci\xF3n de seguridad. Nada cambia en el juego.",
-    fr: "Une am\xE9lioration de la fiabilit\xE9 de la r\xE9cente mise \xE0 jour de s\xE9curit\xE9. Rien ne change dans le jeu.",
-    it: "Un miglioramento dell'affidabilit\xE0 del recente aggiornamento di sicurezza. Nel gioco non cambia nulla.",
-    pl: "Poprawa niezawodno\u015Bci niedawnej aktualizacji zabezpiecze\u0144. W grze nic si\u0119 nie zmienia.",
-    pt: "Uma melhoria de confiabilidade da recente atualiza\xE7\xE3o de seguran\xE7a. Nada muda no jogo.",
-    tr: "Son g\xFCvenlik g\xFCncellemesinin g\xFCvenilirli\u011Finde bir iyile\u015Ftirme. Oyunda hi\xE7bir \u015Fey de\u011Fi\u015Fmez.",
-    zh: "\u5BF9\u8FD1\u671F\u5B89\u5168\u66F4\u65B0\u7684\u53EF\u9760\u6027\u6539\u8FDB\u3002\u6E38\u620F\u4F53\u9A8C\u6CA1\u6709\u53D8\u5316\u3002"
+    en: "The server identity check is now guaranteed in place before the first connection on every device. Nothing changes in how you play.",
+    ru: "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043F\u043E\u0434\u043B\u0438\u043D\u043D\u043E\u0441\u0442\u0438 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 \u0442\u0435\u043F\u0435\u0440\u044C \u0433\u0430\u0440\u0430\u043D\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u043E \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0434\u043E \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u0441\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u044F \u043D\u0430 \u043B\u044E\u0431\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435. \u0412 \u0438\u0433\u0440\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
+    de: "Die Pr\xFCfung der Serveridentit\xE4t ist jetzt auf jedem Ger\xE4t garantiert vor der ersten Verbindung aktiv. Am Spiel \xE4ndert sich nichts.",
+    es: "La verificaci\xF3n de identidad del servidor ya est\xE1 garantizada antes de la primera conexi\xF3n en todos los dispositivos. Nada cambia en el juego.",
+    fr: "La v\xE9rification de l'identit\xE9 du serveur est d\xE9sormais garantie avant la premi\xE8re connexion sur tous les appareils. Rien ne change dans le jeu.",
+    it: "La verifica dell'identit\xE0 del server \xE8 ora garantita prima della prima connessione su ogni dispositivo. Nel gioco non cambia nulla.",
+    pl: "Weryfikacja to\u017Csamo\u015Bci serwera jest teraz gwarantowana przed pierwszym po\u0142\u0105czeniem na ka\u017Cdym urz\u0105dzeniu. W grze nic si\u0119 nie zmienia.",
+    pt: "A verifica\xE7\xE3o de identidade do servidor agora \xE9 garantida antes da primeira conex\xE3o em todos os dispositivos. Nada muda no jogo.",
+    tr: "Sunucu kimlik do\u011Frulamas\u0131 art\u0131k her cihazda ilk ba\u011Flant\u0131dan \xF6nce kesin olarak devrede. Oyunda hi\xE7bir \u015Fey de\u011Fi\u015Fmez.",
+    zh: "\u670D\u52A1\u5668\u8EAB\u4EFD\u9A8C\u8BC1\u73B0\u5728\u4FDD\u8BC1\u5728\u6BCF\u53F0\u8BBE\u5907\u4E0A\u7684\u9996\u6B21\u8FDE\u63A5\u4E4B\u524D\u751F\u6548\u3002\u6E38\u620F\u4F53\u9A8C\u6CA1\u6709\u53D8\u5316\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

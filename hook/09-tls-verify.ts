@@ -350,7 +350,109 @@
     // check (withJni/validate) is unchanged. Everything here fails OPEN on any
     // error: a problem leaves the original behaviour (allow), exactly like the
     // old path, so it can never repeat the 336 outage.
-    const ISVALID_RVA = 0x129b2cc; // from the dump of this build; a sanity check only
+    const ISVALID_RVA = 0x129b2cc; // AlwaysValidVerifyer.IsValid offset in the shipped game
+
+    // IsValid is an 8-byte "return true": `mov w0, #1; ret`
+    // (orr w0, wzr, #1 = 0x320003e0, ret = 0xd65f03c0 -> e0 03 00 32 c0 03 5f d6).
+    // Replacing it at its EXACT address needs no il2cpp class/assembly registration
+    // (unlike resolving it by name), so the hook is in place from il2cpp start even
+    // on a device where the class is only registered at the first connection -- that
+    // is the cold-start window A the OTA-only name path could not guarantee. To make
+    // this safe against a moved address (a future game build), we replace only an
+    // address whose 8 bytes are exactly this body; otherwise we fall back to the
+    // name resolution below, which can never mis-hook.
+    const ISVALID_BODY = [0xe0, 0x03, 0x00, 0x32, 0xc0, 0x03, 0x5f, 0xd6];
+    function looksLikeIsValid(addr: NativePointer): boolean {
+      try {
+        const bytes = new Uint8Array(addr.readByteArray(8) as ArrayBuffer);
+        return ISVALID_BODY.every((b, i) => bytes[i] === b);
+      } catch (_) { return false; }
+    }
+
+    // The build-exact IsValid RVA the Builder derived from the libil2cpp.so it
+    // packaged, written into the APK (assets/tesl-reborn/tls.json, covered by the
+    // APK signature) so it stays correct across game-binary updates. Read once and
+    // cached. Absent on an APK built before this change; ISVALID_RVA (correct for
+    // the shipped game) is the fallback, still gated by the byte check above.
+    let rvaAssetState: number | null | undefined;
+    const rvaAssetNoted = new Set<string>();
+    const noteRva = (why: string) => { if (rvaAssetNoted.size < 8 && !rvaAssetNoted.has(why)) { rvaAssetNoted.add(why); try { log(`TLS: IsValid RVA asset ${why}`); } catch (_) {} } };
+    // The APK path from libil2cpp's own module path, which is known the instant
+    // il2cpp loads -- long before apkPath()'s /proc scan or its Unity fallback are
+    // usable. Handles both an extracted lib (.../<dir>/lib/<abi>/libil2cpp.so ->
+    // .../<dir>/base.apk) and a lib loaded straight from the APK (.../base.apk!/...).
+    function apkFromModule(m: Module): string {
+      const p = (m && m.path) || "";
+      const bang = p.indexOf(".apk!");
+      if (bang >= 0) return p.slice(0, bang + 4);
+      const mm = p.match(/^(.*)\/lib\/[^/]+\/[^/]+$/);
+      return mm ? `${mm[1]}/base.apk` : "";
+    }
+    // A minimal, self-contained reader for one small STORED zip entry, using only
+    // Frida built-ins (File, DataView). hook/09 must not lean on ZipReader (hook/17)
+    // or apkPath/readString (hook/18): the install can run synchronously during the
+    // script's own evaluation (il2cpp already up when hook/10 opens the bridge),
+    // before those later declarations exist -- which is why reading through them
+    // logged "ZipReader not ready" and fell back to the built-in RVA.
+    function latin1(buffer: ArrayBuffer): string {
+      const bytes = new Uint8Array(buffer);
+      let s = "";
+      for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+      return s;
+    }
+    function readSmallStoredEntry(apk: string, name: string): ArrayBuffer | null {
+      let f: any = null;
+      try {
+        f = new File(apk, "rb");
+        f.seek(0, File.SEEK_END);
+        const length = f.tell();
+        const tail = Math.min(length, 0x10000);
+        if (tail < 22) return null;
+        f.seek(length - tail);
+        const view = new DataView(f.readBytes(tail));
+        let eocd = -1;
+        for (let i = tail - 22; i >= 0; i--) if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+        if (eocd < 0) return null;
+        const count = view.getUint16(eocd + 10, true);
+        let at = view.getUint32(eocd + 16, true);
+        for (let i = 0; i < count; i++) {
+          f.seek(at);
+          const head = new DataView(f.readBytes(46));
+          if (head.getUint32(0, true) !== 0x02014b50) return null;
+          const method = head.getUint16(10, true), size = head.getUint32(24, true);
+          const nameLen = head.getUint16(28, true), extraLen = head.getUint16(30, true), commentLen = head.getUint16(32, true);
+          const offset = head.getUint32(42, true);
+          f.seek(at + 46);
+          const entryName = latin1(f.readBytes(nameLen));
+          at += 46 + nameLen + extraLen + commentLen;
+          if (entryName !== name) continue;
+          if (method !== 0 || !(size > 0) || size >= 4096) return null; // a small stored JSON only
+          f.seek(offset);
+          const lh = new DataView(f.readBytes(30));
+          const dataAt = offset + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+          f.seek(dataAt);
+          return f.readBytes(size);
+        }
+        return null;
+      } catch (_) { return null; }
+      finally { try { f?.close(); } catch (_) {} }
+    }
+    function assetIsValidRva(apkHint?: string): number | null {
+      if (rvaAssetState !== undefined) return rvaAssetState;
+      rvaAssetState = null;
+      try {
+        const apk = apkHint || (typeof apkPath === "function" ? apkPath() : "");
+        if (!apk) { noteRva("skipped: no apk path yet"); rvaAssetState = undefined; return null; } // retry on a later tick
+        const bytes = readSmallStoredEntry(apk, "assets/tesl-reborn/tls.json");
+        if (!bytes) { noteRva("absent (pre-change APK); using built-in RVA"); return null; }
+        const v = JSON.parse(latin1(bytes));
+        const n = typeof v.isValidRva === "string" ? Number(v.isValidRva) : v.isValidRva;
+        if (Number.isSafeInteger(n) && n > 0) { rvaAssetState = n; noteRva(`0x${n.toString(16)}`); }
+        else noteRva("malformed");
+      } catch (error) { noteRva(`read failed (${error})`); }
+      return rvaAssetState;
+    }
+
     const api: any = {};
     const apiFn = (m: Module, name: string, ret: string, args: string[]) => {
       const p = m.findExportByName(name);
@@ -453,7 +555,26 @@
         api.domainAssemblies = apiFn(m, "il2cpp_domain_get_assemblies", "pointer", ["pointer", "pointer"]);
         api.assemblyImage = apiFn(m, "il2cpp_assembly_get_image", "pointer", ["pointer"]);
 
-        // Find AlwaysValidVerifyer by name across every loaded assembly.
+        // Primary: replace IsValid at its exact address. This needs no il2cpp class
+        // or assembly registration, so it is in place from il2cpp start and closes
+        // cold-start window A (a first connection that precedes the name lookup
+        // succeeding). The byte check guarantees the address really is the
+        // return-true IsValid body, so a stale RVA can never mis-hook; if it does
+        // not match we drop to the name resolution below.
+        const assetRva = assetIsValidRva(apkFromModule(m));
+        const rva = assetRva != null ? assetRva : ISVALID_RVA;
+        const exact = m.base.add(rva);
+        if (looksLikeIsValid(exact)) {
+          isValidImpl = makeImpl();
+          Interceptor.replace(exact, isValidImpl);
+          nativeInstalled = true;
+          log(`TLS: IsValid replaced at exact address ${exact} (base ${m.base} + 0x${rva.toString(16)}, ` +
+            `${assetRva != null ? "apk asset" : "built-in"} rva); mode ${ENFORCE ? "ENFORCE" : "report-only"}`);
+          return true;
+        }
+        log(`TLS: no return-true body at ${exact} (0x${rva.toString(16)}); resolving IsValid by name instead`);
+
+        // Fallback: find AlwaysValidVerifyer by name across every loaded assembly.
         const domain = api.domainGet() as NativePointer;
         const sizeOut = Memory.alloc(Process.pointerSize);
         const assemblies = api.domainAssemblies(domain, sizeOut) as NativePointer;
@@ -475,13 +596,11 @@
         const entry = method.readPointer(); // MethodInfo.methodPointer is at offset 0
         if (entry.isNull()) throw Error("IsValid has no native code");
 
-        const expected = m.base.add(ISVALID_RVA);
-        const match = entry.equals(expected);
         isValidImpl = makeImpl();
         Interceptor.replace(entry, isValidImpl);
         nativeInstalled = true;
-        log(`TLS: IsValid replaced early via il2cpp C API at ${entry} ` +
-          `(dump RVA check ${match ? "ok" : `MISMATCH, expected ${expected}`}); mode ${ENFORCE ? "ENFORCE" : "report-only"}`);
+        log(`TLS: IsValid replaced by name at ${entry} ` +
+          `(exact-address check ${entry.equals(exact) ? "ok" : `MISMATCH, expected ${exact}`}); mode ${ENFORCE ? "ENFORCE" : "report-only"}`);
         return true;
       } catch (error) {
         if (!installFailLogged) { installFailLogged = true; log(`TLS: early native install failed (${error}); leaving connections as they were`); }
@@ -535,6 +654,10 @@
     let eagerTries = 0;
     const eager = setInterval(() => {
       try {
+        // The RVA asset is read at install from the module path (apkFromModule),
+        // not primed here: this early, no APK path is resolvable yet, and the
+        // one small stored-entry read at install costs well under the gap before
+        // the first connection (measured ~0.3 s ahead on a device).
         if (ready || ensureReady() || ++eagerTries > 1200) {
           clearInterval(eager);
           if (ready) log("TLS: validator built ahead of connections");

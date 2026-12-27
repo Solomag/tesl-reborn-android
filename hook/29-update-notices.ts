@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "A reliability improvement to the recent security update. Nothing changes in how you play.",
-    ru: "Улучшение надёжности недавнего обновления безопасности. В игре ничего не меняется.",
-    de: "Eine Zuverlässigkeitsverbesserung des jüngsten Sicherheitsupdates. Am Spiel ändert sich nichts.",
-    es: "Una mejora de fiabilidad de la reciente actualización de seguridad. Nada cambia en el juego.",
-    fr: "Une amélioration de la fiabilité de la récente mise à jour de sécurité. Rien ne change dans le jeu.",
-    it: "Un miglioramento dell'affidabilità del recente aggiornamento di sicurezza. Nel gioco non cambia nulla.",
-    pl: "Poprawa niezawodności niedawnej aktualizacji zabezpieczeń. W grze nic się nie zmienia.",
-    pt: "Uma melhoria de confiabilidade da recente atualização de segurança. Nada muda no jogo.",
-    tr: "Son güvenlik güncellemesinin güvenilirliğinde bir iyileştirme. Oyunda hiçbir şey değişmez.",
-    zh: "对近期安全更新的可靠性改进。游戏体验没有变化。"
+    en: "The server identity check is now guaranteed in place before the first connection on every device. Nothing changes in how you play.",
+    ru: "Проверка подлинности сервера теперь гарантированно включена до первого соединения на любом устройстве. В игре ничего не меняется.",
+    de: "Die Prüfung der Serveridentität ist jetzt auf jedem Gerät garantiert vor der ersten Verbindung aktiv. Am Spiel ändert sich nichts.",
+    es: "La verificación de identidad del servidor ya está garantizada antes de la primera conexión en todos los dispositivos. Nada cambia en el juego.",
+    fr: "La vérification de l'identité du serveur est désormais garantie avant la première connexion sur tous les appareils. Rien ne change dans le jeu.",
+    it: "La verifica dell'identità del server è ora garantita prima della prima connessione su ogni dispositivo. Nel gioco non cambia nulla.",
+    pl: "Weryfikacja tożsamości serwera jest teraz gwarantowana przed pierwszym połączeniem na każdym urządzeniu. W grze nic się nie zmienia.",
+    pt: "A verificação de identidade do servidor agora é garantida antes da primeira conexão em todos os dispositivos. Nada muda no jogo.",
+    tr: "Sunucu kimlik doğrulaması artık her cihazda ilk bağlantıdan önce kesin olarak devrede. Oyunda hiçbir şey değişmez.",
+    zh: "服务器身份验证现在保证在每台设备上的首次连接之前生效。游戏体验没有变化。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
