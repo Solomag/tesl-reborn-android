@@ -11,6 +11,17 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.346
+
+- **Security: the game now checks the server's identity on every connection.**
+  Until now the client accepted any TLS certificate, so anyone able to sit
+  between your phone and the server on an untrusted network (for example a
+  hostile Wi-Fi) could have read your login and session or altered replies.
+  The connection is now verified against Android's own trusted authorities and
+  the server's name, the way a browser does, and a forged certificate is
+  refused. Connections to the real servers are unaffected. Verified on a phone
+  (report-only first, then enforcing); no visible change for you.
+
 ## v4.343 (test)
 
 - Fixes the start-up fault the recent test builds were chasing: the

@@ -17,10 +17,10 @@
   // closed, refused every HTTPS request and broke login for everyone. This
   // version talks raw JNI (the hook/07 mechanism) and is built to NEVER repeat
   // that outage:
-  //   * ENFORCE starts false (report-only): the real verdict is logged but the
-  //     original `true` is returned, so behaviour is identical to today until
-  //     the verdict is proven correct on a device. Flip to true only after
-  //     the log shows the three real hosts VALID and a MITM cert REJECTed.
+  //   * ENFORCE gates enforcement. It shipped false (report-only) first: the
+  //     real verdict was logged but the original `true` returned, so behaviour
+  //     was identical until the verdict was proven on a device. It is now true,
+  //     after the log showed the real hosts VALID and a wrong-host cert REJECTed.
   //   * A self-test at install builds the validator once. If the JVM or the
   //     trust store cannot be reached, the validator is marked unavailable and
   //     the hook leaves the pre-existing behaviour (allow) instead of breaking.
@@ -28,8 +28,10 @@
   //     false under ENFORCE. An unexpected JNI/JS error logs loudly and allows,
   //     so a bug in this code can never take connections down the way 336 did.
   (() => {
-    // Report-only until a device run proves the verdict. See the note above.
-    const ENFORCE = false;
+    // Enforcing: proven on a device first (v4.343 report-only logged the real
+    // hosts VALID, v4.344 self-test showed a wrong-host cert REJECTed), so a
+    // genuine rejection now returns false. See the note above.
+    const ENFORCE = true;
 
     // ---- raw JNI, no Frida Java bridge (same approach as hook/07) ----
     // JNINativeInterface_ function-table indices (stable across Android); the
@@ -55,7 +57,12 @@
         if (shared && !shared.isNull()) { cachedVm = shared; return shared; }
       } catch (_) {}
       try {
-        const p = Module.findExportByName(null, "JNI_GetCreatedJavaVMs");
+        // Frida 17 replaced the null-module lookup with findGlobalExportByName.
+        // Not exported on this build (returns null), but a valid fallback where
+        // it is, e.g. if hook/07 has not captured the VM yet.
+        const p = (Module as any).findGlobalExportByName
+          ? (Module as any).findGlobalExportByName("JNI_GetCreatedJavaVMs")
+          : null;
         if (p) {
           const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
           const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
@@ -87,7 +94,15 @@
       const out = Memory.alloc(Process.pointerSize);
       const getEnv = table(vm, 6, "int", ["pointer", "int"]);              // GetEnv
       const attach = table(vm, 7, "int", ["pointer", "pointer"]);         // AttachCurrentThreadAsDaemon
-      if (getEnv(out, 0x10006) !== 0 && attach(out, NULL) !== 0) return onNoVm();
+      const detach = table(vm, 5, "int", []);                              // DetachCurrentThread
+      // If the thread is already attached (il2cpp worker threads are), reuse
+      // its JNIEnv and never detach it. Only a thread WE attach must detach on
+      // the way out, or ART aborts when that thread later exits.
+      let didAttach = false;
+      if (getEnv(out, 0x10006) !== 0) {
+        if (attach(out, NULL) !== 0) return onNoVm();
+        didAttach = true;
+      }
       const env = out.readPointer();
       const f = (i: number, ret: string, a: string[]) => table(env, i, ret, a);
       const exCheck = f(228, "uint8", []), exClear = f(17, "void", []);
@@ -126,11 +141,19 @@
 
       const need = <R extends NativePointer>(v: R, what: string): R => { if (clearEx() || v.isNull()) throw Error(what); return v; };
       const idOn = (o: NativePointer, name: string, sig: string) => {
+        // GetObjectClass(null) aborts under CheckJNI, so reject a null receiver
+        // here (caught by the IsValid try, which then allows — never crashes).
+        if (!o || o.isNull()) throw Error(`null receiver for ${name}`);
         const c = need(getObjClass(o) as NativePointer, "class of object");
         return { c, id: need(getMethod(c, alloc(name), alloc(sig)) as NativePointer, `method ${name}${sig}`) };
       };
+      const pushFrame = f(19, "int", ["int"]);
+      const popFrame = f(20, "pointer", ["pointer"]);
       const j = {
         pending, clearEx,
+        // A nested local-reference frame, so a loop over many entries cannot
+        // overflow the reference table (CheckJNI's limit is ~512).
+        frame<T>(body: () => T): T { if ((pushFrame(16) as number) !== 0) throw Error("PushLocalFrame"); try { return body(); } finally { popFrame(NULL); } },
         findClass: (name: string) => need(findClass(alloc(name)) as NativePointer, `class ${name}`),
         staticMethod: (cls: NativePointer, name: string, sig: string) => need(getStatic(cls, alloc(name), alloc(sig)) as NativePointer, `static ${name}${sig}`),
         method: (cls: NativePointer, name: string, sig: string) => need(getMethod(cls, alloc(name), alloc(sig)) as NativePointer, `method ${name}${sig}`),
@@ -148,63 +171,53 @@
         getObjElem: (arr: NativePointer, i: number) => getObjElem(arr, i) as NativePointer,
         setObjElem: (arr: NativePointer, i: number, v: NativePointer) => setObjElem(arr, i, v),
       };
-      if ((f(19, "int", ["int"])(64) as number) !== 0) return onNoVm(); // PushLocalFrame
+      if ((f(19, "int", ["int"])(64) as number) !== 0) { if (didAttach) detach(); return onNoVm(); } // PushLocalFrame
       try { return fn(j); }
-      finally { if (pending()) exClear(); f(20, "pointer", ["pointer"])(NULL); } // PopLocalFrame
+      finally {
+        if (pending()) exClear();
+        f(20, "pointer", ["pointer"])(NULL); // PopLocalFrame
+        if (didAttach) detach();
+      }
     }
 
     // Built once at install and reused (global refs + method ids; bootclasspath
     // classes are never unloaded, so these stay valid).
     let ready = false;
     const G: any = {};
-    // TEMPORARY step diagnostics (removed once the validator is proven): logs
-    // each setup step and the pointer it produced, so a CheckJNI abort points
-    // at the exact failing reference.
-    let dbgN = 0;
-    const dbg = (m: string) => { if (dbgN < 40) { dbgN++; log(`TLS/dbg: ${m}`); } };
-    const P = (x: NativePointer) => (x && !x.isNull() ? x.toString() : "null");
     function setup(j: any): string {
-      dbg("setup start");
-      // Classes used to build objects (array element type, stream ctor) are
-      // kept as global refs; methods are resolved per call on the concrete
-      // object's class, so no instance method ids are cached.
-      G.ByteArrayInputStream = j.global(j.findClass("java/io/ByteArrayInputStream"));
-      G.X509Certificate = j.global(j.findClass("java/security/cert/X509Certificate"));
-      G.baisCtor = j.method(G.ByteArrayInputStream, "<init>", "([B)V");
-      dbg(`BAIS ctor ${P(G.baisCtor)}`);
-
-      // Probe the string round-trip: confirms NewStringUTF/GetStringUTFChars
-      // indices on this runtime before relying on them.
-      try { const s = j.str("X.509"); dbg(`str probe ${P(s)} -> "${j.jstr(s)}"`); } catch (e) { dbg(`str probe threw ${e}`); }
+      // Build everything as local references first and promote to global refs
+      // only once every step has succeeded, so a failure part-way leaks no
+      // global ref (the locals are freed with the frame) and never half-fills G.
+      const baisCls = j.findClass("java/io/ByteArrayInputStream");
+      const x509Cls = j.findClass("java/security/cert/X509Certificate");
+      const baisCtor = j.method(baisCls, "<init>", "([B)V"); // method id (not a ref)
 
       const CertificateFactory = j.findClass("java/security/cert/CertificateFactory");
-      dbg(`CF class ${P(CertificateFactory)}`);
       const cfGetInstance = j.staticMethod(CertificateFactory, "getInstance", "(Ljava/lang/String;)Ljava/security/cert/CertificateFactory;");
-      dbg(`CF getInstance id ${P(cfGetInstance)}`);
-      const cf0 = j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]);
-      dbg(`CF instance ${P(cf0)} exc=${j.pending()}`);
-      G.certFactory = j.global(cf0);
-      if (j.clearEx() || G.certFactory.isNull()) return "CertificateFactory";
-      dbg(`certFactory ${P(G.certFactory)}`);
+      const certFactory = j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]);
+      if (j.clearEx() || certFactory.isNull()) return "CertificateFactory";
 
       const TrustManagerFactory = j.findClass("javax/net/ssl/TrustManagerFactory");
       const tmfDefault = j.staticMethod(TrustManagerFactory, "getDefaultAlgorithm", "()Ljava/lang/String;");
       const tmfGetInstance = j.staticMethod(TrustManagerFactory, "getInstance", "(Ljava/lang/String;)Ljavax/net/ssl/TrustManagerFactory;");
       const alg = j.callStaticObj(TrustManagerFactory, tmfDefault, []);
-      dbg(`alg ${P(alg)} = "${j.jstr(alg)}"`);
       const tmf = j.callStaticObj(TrustManagerFactory, tmfGetInstance, [alg]);
       if (j.clearEx() || tmf.isNull()) return "TrustManagerFactory";
-      dbg(`tmf ${P(tmf)}`);
       // init((KeyStore) null) loads the system default trust store.
       j.callVoid(tmf, "init", "(Ljava/security/KeyStore;)V", [NULL]);
       if (j.clearEx()) return "TrustManagerFactory.init";
-      dbg("init done");
       const tms = j.callObj(tmf, "getTrustManagers", "()[Ljavax/net/ssl/TrustManager;");
       if (j.clearEx() || tms.isNull()) return "getTrustManagers";
-      dbg(`tms ${P(tms)}`);
-      G.trustManager = j.global(j.getObjElem(tms, 0));
-      if (G.trustManager.isNull()) return "no X509TrustManager";
-      dbg(`trustManager ${P(G.trustManager)}`);
+      const tm = j.getObjElem(tms, 0);
+      if (tm.isNull()) return "no X509TrustManager";
+
+      // All checks passed: keep the classes, factory and trust manager as global
+      // refs (bootclasspath classes are never unloaded, so these stay valid).
+      G.ByteArrayInputStream = j.global(baisCls);
+      G.X509Certificate = j.global(x509Cls);
+      G.baisCtor = baisCtor;
+      G.certFactory = j.global(certFactory);
+      G.trustManager = j.global(tm);
       return "";
     }
 
@@ -264,13 +277,18 @@
       const it = j.callObj(san, "iterator", "()Ljava/util/Iterator;", []);
       const names: string[] = [];
       while (j.callBool(it, "hasNext", "()Z", [])) {
-        const entry = j.callObj(it, "next", "()Ljava/lang/Object;", []);
-        const typeObj = j.callObj(entry, "get", GEN_SIG, [0]);
-        if (typeObj.isNull()) continue;
-        if (j.callInt(typeObj, "intValue", "()I", []) !== 2) continue; // 2 = dNSName
-        const dns = j.jstr(j.callObj(entry, "get", GEN_SIG, [1])).toLowerCase();
-        names.push(dns);
-        if (hostMatches(host, dns)) return { valid: true, reason: `trusted, host matches ${dns}` };
+        // One frame per SAN entry: a certificate with very many names cannot
+        // pile up local references and overflow the table.
+        const hit = j.frame((): string | null => {
+          const entry = j.callObj(it, "next", "()Ljava/lang/Object;", []);
+          const typeObj = j.callObj(entry, "get", GEN_SIG, [0]);
+          if (typeObj.isNull()) return null;
+          if (j.callInt(typeObj, "intValue", "()I", []) !== 2) return null; // 2 = dNSName
+          const dns = j.jstr(j.callObj(entry, "get", GEN_SIG, [1])).toLowerCase();
+          names.push(dns);
+          return hostMatches(host, dns) ? dns : null;
+        });
+        if (hit) return { valid: true, reason: `trusted, host matches ${hit}` };
       }
       return { valid: false, reason: `host ${host} not in SAN [${names.join(", ")}]` };
     }
@@ -303,7 +321,13 @@
           for (let i = 0; i < n; i++) {
             const der = call(certs.get(i), "GetDerEncoded");
             if (isNull(der)) return invalidOutcome(host, `certificate ${i} had no encoding`);
-            ders.push({ ptr: der.elements.handle, len: Number(der.length) });
+            // Copy the bytes out of the il2cpp byte[] now. The managed array is
+            // not rooted from JS, so il2cpp's GC could free or move it during a
+            // later GetDerEncoded or the JNI work; a copy is ours to keep.
+            const len = Number(der.length);
+            const buf = Memory.alloc(Math.max(1, len));
+            if (len > 0) Memory.copy(buf, der.elements.handle, len);
+            ders.push({ ptr: buf, len });
           }
 
           const verdict = withJni((j) => validate(j, host, ders), () => ({ valid: false, reason: "no JVM", infra: true } as any));

@@ -15525,7 +15525,7 @@ ${stack}`);
     } });
   });
   (() => {
-    const ENFORCE = false;
+    const ENFORCE = true;
     const fns = /* @__PURE__ */ new Map();
     const table = (self, index, ret, args) => {
       const at = self.readPointer().add(index * Process.pointerSize).readPointer(), key = `${at}`;
@@ -15548,7 +15548,7 @@ ${stack}`);
       } catch (_) {
       }
       try {
-        const p = Module.findExportByName(null, "JNI_GetCreatedJavaVMs");
+        const p = Module.findGlobalExportByName ? Module.findGlobalExportByName("JNI_GetCreatedJavaVMs") : null;
         if (p) {
           const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
           const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
@@ -15580,7 +15580,12 @@ ${stack}`);
       const out = Memory.alloc(Process.pointerSize);
       const getEnv = table(vm, 6, "int", ["pointer", "int"]);
       const attach = table(vm, 7, "int", ["pointer", "pointer"]);
-      if (getEnv(out, 65542) !== 0 && attach(out, NULL) !== 0) return onNoVm();
+      const detach = table(vm, 5, "int", []);
+      let didAttach = false;
+      if (getEnv(out, 65542) !== 0) {
+        if (attach(out, NULL) !== 0) return onNoVm();
+        didAttach = true;
+      }
       const env = out.readPointer();
       const f = (i, ret, a) => table(env, i, ret, a);
       const exCheck = f(228, "uint8", []), exClear = f(17, "void", []);
@@ -15617,12 +15622,25 @@ ${stack}`);
         return v;
       };
       const idOn = (o, name, sig) => {
+        if (!o || o.isNull()) throw Error(`null receiver for ${name}`);
         const c = need(getObjClass(o), "class of object");
         return { c, id: need(getMethod(c, alloc(name), alloc(sig)), `method ${name}${sig}`) };
       };
+      const pushFrame = f(19, "int", ["int"]);
+      const popFrame = f(20, "pointer", ["pointer"]);
       const j = {
         pending: pending2,
         clearEx,
+        // A nested local-reference frame, so a loop over many entries cannot
+        // overflow the reference table (CheckJNI's limit is ~512).
+        frame(body) {
+          if (pushFrame(16) !== 0) throw Error("PushLocalFrame");
+          try {
+            return body();
+          } finally {
+            popFrame(NULL);
+          }
+        },
         findClass: (name) => need(findClass(alloc(name)), `class ${name}`),
         staticMethod: (cls2, name, sig) => need(getStatic(cls2, alloc(name), alloc(sig)), `static ${name}${sig}`),
         method: (cls2, name, sig) => need(getMethod(cls2, alloc(name), alloc(sig)), `method ${name}${sig}`),
@@ -15662,62 +15680,45 @@ ${stack}`);
         getObjElem: (arr, i) => getObjElem(arr, i),
         setObjElem: (arr, i, v) => setObjElem(arr, i, v)
       };
-      if (f(19, "int", ["int"])(64) !== 0) return onNoVm();
+      if (f(19, "int", ["int"])(64) !== 0) {
+        if (didAttach) detach();
+        return onNoVm();
+      }
       try {
         return fn(j);
       } finally {
         if (pending2()) exClear();
         f(20, "pointer", ["pointer"])(NULL);
+        if (didAttach) detach();
       }
     }
     let ready = false;
     const G = {};
-    let dbgN = 0;
-    const dbg = (m) => {
-      if (dbgN < 40) {
-        dbgN++;
-        log(`TLS/dbg: ${m}`);
-      }
-    };
-    const P = (x) => x && !x.isNull() ? x.toString() : "null";
     function setup(j) {
-      dbg("setup start");
-      G.ByteArrayInputStream = j.global(j.findClass("java/io/ByteArrayInputStream"));
-      G.X509Certificate = j.global(j.findClass("java/security/cert/X509Certificate"));
-      G.baisCtor = j.method(G.ByteArrayInputStream, "<init>", "([B)V");
-      dbg(`BAIS ctor ${P(G.baisCtor)}`);
-      try {
-        const s = j.str("X.509");
-        dbg(`str probe ${P(s)} -> "${j.jstr(s)}"`);
-      } catch (e) {
-        dbg(`str probe threw ${e}`);
-      }
+      const baisCls = j.findClass("java/io/ByteArrayInputStream");
+      const x509Cls = j.findClass("java/security/cert/X509Certificate");
+      const baisCtor = j.method(baisCls, "<init>", "([B)V");
       const CertificateFactory = j.findClass("java/security/cert/CertificateFactory");
-      dbg(`CF class ${P(CertificateFactory)}`);
       const cfGetInstance = j.staticMethod(CertificateFactory, "getInstance", "(Ljava/lang/String;)Ljava/security/cert/CertificateFactory;");
-      dbg(`CF getInstance id ${P(cfGetInstance)}`);
-      const cf0 = j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]);
-      dbg(`CF instance ${P(cf0)} exc=${j.pending()}`);
-      G.certFactory = j.global(cf0);
-      if (j.clearEx() || G.certFactory.isNull()) return "CertificateFactory";
-      dbg(`certFactory ${P(G.certFactory)}`);
+      const certFactory = j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]);
+      if (j.clearEx() || certFactory.isNull()) return "CertificateFactory";
       const TrustManagerFactory = j.findClass("javax/net/ssl/TrustManagerFactory");
       const tmfDefault = j.staticMethod(TrustManagerFactory, "getDefaultAlgorithm", "()Ljava/lang/String;");
       const tmfGetInstance = j.staticMethod(TrustManagerFactory, "getInstance", "(Ljava/lang/String;)Ljavax/net/ssl/TrustManagerFactory;");
       const alg = j.callStaticObj(TrustManagerFactory, tmfDefault, []);
-      dbg(`alg ${P(alg)} = "${j.jstr(alg)}"`);
       const tmf = j.callStaticObj(TrustManagerFactory, tmfGetInstance, [alg]);
       if (j.clearEx() || tmf.isNull()) return "TrustManagerFactory";
-      dbg(`tmf ${P(tmf)}`);
       j.callVoid(tmf, "init", "(Ljava/security/KeyStore;)V", [NULL]);
       if (j.clearEx()) return "TrustManagerFactory.init";
-      dbg("init done");
       const tms = j.callObj(tmf, "getTrustManagers", "()[Ljavax/net/ssl/TrustManager;");
       if (j.clearEx() || tms.isNull()) return "getTrustManagers";
-      dbg(`tms ${P(tms)}`);
-      G.trustManager = j.global(j.getObjElem(tms, 0));
-      if (G.trustManager.isNull()) return "no X509TrustManager";
-      dbg(`trustManager ${P(G.trustManager)}`);
+      const tm = j.getObjElem(tms, 0);
+      if (tm.isNull()) return "no X509TrustManager";
+      G.ByteArrayInputStream = j.global(baisCls);
+      G.X509Certificate = j.global(x509Cls);
+      G.baisCtor = baisCtor;
+      G.certFactory = j.global(certFactory);
+      G.trustManager = j.global(tm);
       return "";
     }
     let setupLogged = 0, setupRunning = false;
@@ -15770,13 +15771,16 @@ ${stack}`);
       const it = j.callObj(san, "iterator", "()Ljava/util/Iterator;", []);
       const names = [];
       while (j.callBool(it, "hasNext", "()Z", [])) {
-        const entry = j.callObj(it, "next", "()Ljava/lang/Object;", []);
-        const typeObj = j.callObj(entry, "get", GEN_SIG, [0]);
-        if (typeObj.isNull()) continue;
-        if (j.callInt(typeObj, "intValue", "()I", []) !== 2) continue;
-        const dns = j.jstr(j.callObj(entry, "get", GEN_SIG, [1])).toLowerCase();
-        names.push(dns);
-        if (hostMatches(host, dns)) return { valid: true, reason: `trusted, host matches ${dns}` };
+        const hit = j.frame(() => {
+          const entry = j.callObj(it, "next", "()Ljava/lang/Object;", []);
+          const typeObj = j.callObj(entry, "get", GEN_SIG, [0]);
+          if (typeObj.isNull()) return null;
+          if (j.callInt(typeObj, "intValue", "()I", []) !== 2) return null;
+          const dns = j.jstr(j.callObj(entry, "get", GEN_SIG, [1])).toLowerCase();
+          names.push(dns);
+          return hostMatches(host, dns) ? dns : null;
+        });
+        if (hit) return { valid: true, reason: `trusted, host matches ${hit}` };
       }
       return { valid: false, reason: `host ${host} not in SAN [${names.join(", ")}]` };
     }
@@ -15803,7 +15807,10 @@ ${stack}`);
           for (let i = 0; i < n; i++) {
             const der = call(certs.get(i), "GetDerEncoded");
             if (isNull(der)) return invalidOutcome(host, `certificate ${i} had no encoding`);
-            ders.push({ ptr: der.elements.handle, len: Number(der.length) });
+            const len = Number(der.length);
+            const buf = Memory.alloc(Math.max(1, len));
+            if (len > 0) Memory.copy(buf, der.elements.handle, len);
+            ders.push({ ptr: buf, len });
           }
           const verdict = withJni((j) => validate(j, host, ders), () => ({ valid: false, reason: "no JVM", infra: true }));
           if (verdict.infra) {
