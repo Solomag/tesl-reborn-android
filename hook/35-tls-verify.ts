@@ -143,31 +143,48 @@
     // classes are never unloaded, so these stay valid).
     let ready = false;
     const G: any = {};
+    // TEMPORARY step diagnostics (removed once the validator is proven): logs
+    // each setup step and the pointer it produced, so a CheckJNI abort points
+    // at the exact failing reference.
+    let dbgN = 0;
+    const dbg = (m: string) => { if (dbgN < 40) { dbgN++; log(`TLS/dbg: ${m}`); } };
+    const P = (x: NativePointer) => (x && !x.isNull() ? x.toString() : "null");
     function setup(j: any): string {
+      dbg("setup start");
       G.ByteArrayInputStream = j.global(j.findClass("java/io/ByteArrayInputStream"));
       G.X509Certificate = j.global(j.findClass("java/security/cert/X509Certificate"));
       G.baisCtor = j.method(G.ByteArrayInputStream, "<init>", "([B)V");
+      dbg(`BAIS ctor ${P(G.baisCtor)}`);
 
       const CertificateFactory = j.findClass("java/security/cert/CertificateFactory");
       G.cfGenerate = j.method(CertificateFactory, "generateCertificate", "(Ljava/io/InputStream;)Ljava/security/cert/Certificate;");
       const cfGetInstance = j.staticMethod(CertificateFactory, "getInstance", "(Ljava/lang/String;)Ljava/security/cert/CertificateFactory;");
       G.certFactory = j.global(j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]));
       if (j.clearEx() || G.certFactory.isNull()) return "CertificateFactory";
+      dbg(`certFactory ${P(G.certFactory)}`);
 
       const TrustManagerFactory = j.findClass("javax/net/ssl/TrustManagerFactory");
+      dbg(`TMF class ${P(TrustManagerFactory)}`);
       const tmfDefault = j.staticMethod(TrustManagerFactory, "getDefaultAlgorithm", "()Ljava/lang/String;");
       const tmfGetInstance = j.staticMethod(TrustManagerFactory, "getInstance", "(Ljava/lang/String;)Ljavax/net/ssl/TrustManagerFactory;");
       const alg = j.callStaticObj(TrustManagerFactory, tmfDefault, []);
+      dbg(`alg ${P(alg)} = "${j.jstr(alg)}"`);
       const tmf = j.callStaticObj(TrustManagerFactory, tmfGetInstance, [alg]);
       if (j.clearEx() || tmf.isNull()) return "TrustManagerFactory";
+      dbg(`tmf ${P(tmf)}`);
       // init((KeyStore) null) loads the system default trust store.
       j.callVoid(tmf, j.method(TrustManagerFactory, "init", "(Ljava/security/KeyStore;)V"), [NULL]);
       if (j.clearEx()) return "TrustManagerFactory.init";
-      const tms = j.callObj(tmf, j.method(TrustManagerFactory, "getTrustManagers", "()[Ljavax/net/ssl/TrustManager;"), []);
+      dbg(`init done, tmf now ${P(tmf)}`);
+      const getTms = j.method(TrustManagerFactory, "getTrustManagers", "()[Ljavax/net/ssl/TrustManager;");
+      dbg(`getTms id ${P(getTms)}; calling on tmf ${P(tmf)}`);
+      const tms = j.callObj(tmf, getTms, []);
       if (j.clearEx() || tms.isNull()) return "getTrustManagers";
+      dbg(`tms ${P(tms)}`);
       const X509TrustManager = j.findClass("javax/net/ssl/X509TrustManager");
       G.trustManager = j.global(j.getObjElem(tms, 0));
       if (G.trustManager.isNull()) return "no X509TrustManager";
+      dbg(`trustManager ${P(G.trustManager)}`);
       G.checkServerTrusted = j.method(X509TrustManager, "checkServerTrusted", "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V");
 
       // Hostname check via the leaf's SubjectAlternativeNames.
@@ -186,16 +203,20 @@
 
     // Build the validator on first use, when a frame has been drawn and the VM
     // is available. Cheap and idempotent: once ready it just returns true.
-    let setupLogged = 0;
+    let setupLogged = 0, setupRunning = false;
     function ensureReady(): boolean {
       if (ready) return true;
+      if (setupRunning) return false; // another thread is building it right now
       if (!javaVm()) return false; // no frame drawn yet; retry on the next call
+      setupRunning = true;
       try {
         const reason = withJni((j) => setup(j), () => "no JVM");
         if (reason === "") { ready = true; log("TLS: validator ready (system trust store)"); }
         else if (++setupLogged <= 3) log(`TLS: validator not ready yet (${reason}); leaving connections as they were`);
       } catch (error) {
         if (++setupLogged <= 3) log(`TLS: validator setup failed (${error}); leaving connections as they were`);
+      } finally {
+        setupRunning = false;
       }
       return ready;
     }
