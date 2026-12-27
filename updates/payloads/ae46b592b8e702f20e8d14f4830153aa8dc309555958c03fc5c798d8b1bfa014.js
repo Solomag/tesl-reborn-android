@@ -5279,6 +5279,10 @@ const unityPlayerLoop = /* @__PURE__ */ (() => {
   const describe = (s) => `loop running ${s.loopRunning}, surface ${s.loopSurface}, focus state ${s.loopFocus}; unity running ${s.unityRunning}, paused ${s.unityPaused}, focus ${s.unityFocus}; window focus ${s.windowFocus}, surface valid ${s.surfaceValid}, finishing ${s.finishing}`;
   return {
     install,
+    // The process JavaVM, captured from the first native frame (null until
+    // then). Shared so other hooks can reach Java without the Frida bridge,
+    // which this plain-script build does not have.
+    jvm: () => none(vm) ? null : vm,
     // Called by the hang watch when no frame came for a while with the game
     // on screen: says what Unity's loop waits for and sets back what Android's
     // state says it should have. Never while the activity is paused.
@@ -15536,15 +15540,24 @@ ${stack}`);
     function javaVm() {
       if (cachedVm && !cachedVm.isNull()) return cachedVm;
       try {
+        const shared = unityPlayerLoop.jvm();
+        if (shared && !shared.isNull()) {
+          cachedVm = shared;
+          return shared;
+        }
+      } catch (_) {
+      }
+      try {
         const p = Module.findExportByName(null, "JNI_GetCreatedJavaVMs");
-        if (!p) return null;
-        const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
-        const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
-        if (getVms(buf, 1, count) === 0 && count.readInt() >= 1) {
-          const vm = buf.readPointer();
-          if (!vm.isNull()) {
-            cachedVm = vm;
-            return vm;
+        if (p) {
+          const getVms = new NativeFunction(p, "int", ["pointer", "int", "pointer"]);
+          const buf = Memory.alloc(Process.pointerSize), count = Memory.alloc(4);
+          if (getVms(buf, 1, count) === 0 && count.readInt() >= 1) {
+            const vm = buf.readPointer();
+            if (!vm.isNull()) {
+              cachedVm = vm;
+              return vm;
+            }
           }
         }
       } catch (_) {
@@ -15552,7 +15565,9 @@ ${stack}`);
       return null;
     }
     function jvals(args) {
-      const block = Memory.alloc(8 * Math.max(1, args.length));
+      const size = 8 * Math.max(1, args.length);
+      const block = Memory.alloc(size);
+      block.writeByteArray(new Uint8Array(size));
       args.forEach((a, i) => {
         if (typeof a === "number") block.add(8 * i).writeS64(a);
         else block.add(8 * i).writePointer(a);
@@ -15582,10 +15597,10 @@ ${stack}`);
       const getObjClass = f(31, "pointer", ["pointer"]);
       const getMethod = f(33, "pointer", ["pointer", "pointer", "pointer"]);
       const getStatic = f(113, "pointer", ["pointer", "pointer", "pointer"]);
-      const callObjA = f(36, "pointer", ["pointer", "pointer", "pointer"]);
-      const callBoolA = f(39, "uint8", ["pointer", "pointer", "pointer"]);
-      const callIntA = f(51, "int", ["pointer", "pointer", "pointer"]);
-      const callVoidA = f(63, "void", ["pointer", "pointer", "pointer"]);
+      const callNvObjA = f(66, "pointer", ["pointer", "pointer", "pointer", "pointer"]);
+      const callNvBoolA = f(69, "uint8", ["pointer", "pointer", "pointer", "pointer"]);
+      const callNvIntA = f(81, "int", ["pointer", "pointer", "pointer", "pointer"]);
+      const callNvVoidA = f(93, "void", ["pointer", "pointer", "pointer", "pointer"]);
       const callStaticObjA = f(116, "pointer", ["pointer", "pointer", "pointer"]);
       const newObjA = f(30, "pointer", ["pointer", "pointer", "pointer"]);
       const newGlobal = f(21, "pointer", ["pointer"]);
@@ -15601,17 +15616,32 @@ ${stack}`);
         if (clearEx() || v.isNull()) throw Error(what);
         return v;
       };
+      const idOn = (o, name, sig) => {
+        const c = need(getObjClass(o), "class of object");
+        return { c, id: need(getMethod(c, alloc(name), alloc(sig)), `method ${name}${sig}`) };
+      };
       const j = {
         pending: pending2,
         clearEx,
         findClass: (name) => need(findClass(alloc(name)), `class ${name}`),
-        classOf: (o) => getObjClass(o),
-        method: (cls2, name, sig) => need(getMethod(cls2, alloc(name), alloc(sig)), `method ${name}${sig}`),
         staticMethod: (cls2, name, sig) => need(getStatic(cls2, alloc(name), alloc(sig)), `static ${name}${sig}`),
-        callObj: (o, m, a = []) => callObjA(o, m, jvals(a)),
-        callBool: (o, m, a = []) => callBoolA(o, m, jvals(a)) !== 0,
-        callInt: (o, m, a = []) => callIntA(o, m, jvals(a)),
-        callVoid: (o, m, a = []) => callVoidA(o, m, jvals(a)),
+        method: (cls2, name, sig) => need(getMethod(cls2, alloc(name), alloc(sig)), `method ${name}${sig}`),
+        callObj: (o, name, sig, a = []) => {
+          const { c, id } = idOn(o, name, sig);
+          return callNvObjA(o, c, id, jvals(a));
+        },
+        callBool: (o, name, sig, a = []) => {
+          const { c, id } = idOn(o, name, sig);
+          return callNvBoolA(o, c, id, jvals(a)) !== 0;
+        },
+        callInt: (o, name, sig, a = []) => {
+          const { c, id } = idOn(o, name, sig);
+          return callNvIntA(o, c, id, jvals(a));
+        },
+        callVoid: (o, name, sig, a = []) => {
+          const { c, id } = idOn(o, name, sig);
+          callNvVoidA(o, c, id, jvals(a));
+        },
         callStaticObj: (cls2, m, a = []) => callStaticObjA(cls2, m, jvals(a)),
         newObject: (cls2, ctor, a = []) => need(newObjA(cls2, ctor, jvals(a)), "new object"),
         global: (o) => newGlobal(o),
@@ -15642,40 +15672,72 @@ ${stack}`);
     }
     let ready = false;
     const G = {};
+    let dbgN = 0;
+    const dbg = (m) => {
+      if (dbgN < 40) {
+        dbgN++;
+        log(`TLS/dbg: ${m}`);
+      }
+    };
+    const P = (x) => x && !x.isNull() ? x.toString() : "null";
     function setup(j) {
+      dbg("setup start");
       G.ByteArrayInputStream = j.global(j.findClass("java/io/ByteArrayInputStream"));
       G.X509Certificate = j.global(j.findClass("java/security/cert/X509Certificate"));
       G.baisCtor = j.method(G.ByteArrayInputStream, "<init>", "([B)V");
+      dbg(`BAIS ctor ${P(G.baisCtor)}`);
+      try {
+        const s = j.str("X.509");
+        dbg(`str probe ${P(s)} -> "${j.jstr(s)}"`);
+      } catch (e) {
+        dbg(`str probe threw ${e}`);
+      }
       const CertificateFactory = j.findClass("java/security/cert/CertificateFactory");
-      G.cfGenerate = j.method(CertificateFactory, "generateCertificate", "(Ljava/io/InputStream;)Ljava/security/cert/Certificate;");
+      dbg(`CF class ${P(CertificateFactory)}`);
       const cfGetInstance = j.staticMethod(CertificateFactory, "getInstance", "(Ljava/lang/String;)Ljava/security/cert/CertificateFactory;");
-      G.certFactory = j.global(j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]));
+      dbg(`CF getInstance id ${P(cfGetInstance)}`);
+      const cf0 = j.callStaticObj(CertificateFactory, cfGetInstance, [j.str("X.509")]);
+      dbg(`CF instance ${P(cf0)} exc=${j.pending()}`);
+      G.certFactory = j.global(cf0);
       if (j.clearEx() || G.certFactory.isNull()) return "CertificateFactory";
+      dbg(`certFactory ${P(G.certFactory)}`);
       const TrustManagerFactory = j.findClass("javax/net/ssl/TrustManagerFactory");
       const tmfDefault = j.staticMethod(TrustManagerFactory, "getDefaultAlgorithm", "()Ljava/lang/String;");
       const tmfGetInstance = j.staticMethod(TrustManagerFactory, "getInstance", "(Ljava/lang/String;)Ljavax/net/ssl/TrustManagerFactory;");
       const alg = j.callStaticObj(TrustManagerFactory, tmfDefault, []);
+      dbg(`alg ${P(alg)} = "${j.jstr(alg)}"`);
       const tmf = j.callStaticObj(TrustManagerFactory, tmfGetInstance, [alg]);
       if (j.clearEx() || tmf.isNull()) return "TrustManagerFactory";
-      j.callVoid(tmf, j.method(TrustManagerFactory, "init", "(Ljava/security/KeyStore;)V"), [NULL]);
+      dbg(`tmf ${P(tmf)}`);
+      j.callVoid(tmf, "init", "(Ljava/security/KeyStore;)V", [NULL]);
       if (j.clearEx()) return "TrustManagerFactory.init";
-      const tms = j.callObj(tmf, j.method(TrustManagerFactory, "getTrustManagers", "()[Ljavax/net/ssl/TrustManager;"), []);
+      dbg("init done");
+      const tms = j.callObj(tmf, "getTrustManagers", "()[Ljavax/net/ssl/TrustManager;");
       if (j.clearEx() || tms.isNull()) return "getTrustManagers";
-      const X509TrustManager = j.findClass("javax/net/ssl/X509TrustManager");
+      dbg(`tms ${P(tms)}`);
       G.trustManager = j.global(j.getObjElem(tms, 0));
       if (G.trustManager.isNull()) return "no X509TrustManager";
-      G.checkServerTrusted = j.method(X509TrustManager, "checkServerTrusted", "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V");
-      G.getSAN = j.method(G.X509Certificate, "getSubjectAlternativeNames", "()Ljava/util/Collection;");
-      const Collection = j.findClass("java/util/Collection");
-      G.collIterator = j.method(Collection, "iterator", "()Ljava/util/Iterator;");
-      const Iterator = j.findClass("java/util/Iterator");
-      G.itHasNext = j.method(Iterator, "hasNext", "()Z");
-      G.itNext = j.method(Iterator, "next", "()Ljava/lang/Object;");
-      const List = j.findClass("java/util/List");
-      G.listGet = j.method(List, "get", "(I)Ljava/lang/Object;");
-      const Integer = j.findClass("java/lang/Integer");
-      G.intValue = j.method(Integer, "intValue", "()I");
+      dbg(`trustManager ${P(G.trustManager)}`);
       return "";
+    }
+    let setupLogged = 0, setupRunning = false;
+    function ensureReady() {
+      if (ready) return true;
+      if (setupRunning) return false;
+      if (!javaVm()) return false;
+      setupRunning = true;
+      try {
+        const reason = withJni((j) => setup(j), () => "no JVM");
+        if (reason === "") {
+          ready = true;
+          log("TLS: validator ready (system trust store)");
+        } else if (++setupLogged <= 3) log(`TLS: validator not ready yet (${reason}); leaving connections as they were`);
+      } catch (error) {
+        if (++setupLogged <= 3) log(`TLS: validator setup failed (${error}); leaving connections as they were`);
+      } finally {
+        setupRunning = false;
+      }
+      return ready;
     }
     function hostMatches(host, pattern) {
       if (!host || !pattern) return false;
@@ -15691,27 +15753,28 @@ ${stack}`);
       if (n === 0) return { valid: false, reason: "no certificates" };
       const chain = j.objectArray(n, G.X509Certificate);
       let leaf = NULL;
+      const GEN_SIG = "(I)Ljava/lang/Object;";
       for (let i = 0; i < n; i++) {
         const ba = j.byteArray(ders[i].ptr, ders[i].len);
         const stream = j.newObject(G.ByteArrayInputStream, G.baisCtor, [ba]);
-        const cert = j.callObj(G.certFactory, G.cfGenerate, [stream]);
+        const cert = j.callObj(G.certFactory, "generateCertificate", "(Ljava/io/InputStream;)Ljava/security/cert/Certificate;", [stream]);
         if (j.clearEx() || cert.isNull()) return { valid: false, reason: `certificate ${i} did not parse` };
         j.setObjElem(chain, i, cert);
         if (i === 0) leaf = cert;
       }
-      j.callVoid(G.trustManager, G.checkServerTrusted, [chain, j.str("GENERIC")]);
+      j.callVoid(G.trustManager, "checkServerTrusted", "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V", [chain, j.str("GENERIC")]);
       if (j.clearEx()) return { valid: false, reason: "chain not trusted by the system store" };
-      const san = j.callObj(leaf, G.getSAN, []);
+      const san = j.callObj(leaf, "getSubjectAlternativeNames", "()Ljava/util/Collection;", []);
       if (j.clearEx()) return { valid: false, reason: "SubjectAlternativeNames read failed" };
       if (san.isNull()) return { valid: false, reason: "certificate has no SubjectAlternativeNames" };
-      const it = j.callObj(san, G.collIterator, []);
+      const it = j.callObj(san, "iterator", "()Ljava/util/Iterator;", []);
       const names = [];
-      while (j.callBool(it, G.itHasNext, [])) {
-        const entry = j.callObj(it, G.itNext, []);
-        const typeObj = j.callObj(entry, G.listGet, [0]);
+      while (j.callBool(it, "hasNext", "()Z", [])) {
+        const entry = j.callObj(it, "next", "()Ljava/lang/Object;", []);
+        const typeObj = j.callObj(entry, "get", GEN_SIG, [0]);
         if (typeObj.isNull()) continue;
-        if (j.callInt(typeObj, G.intValue, []) !== 2) continue;
-        const dns = j.jstr(j.callObj(entry, G.listGet, [1])).toLowerCase();
+        if (j.callInt(typeObj, "intValue", "()I", []) !== 2) continue;
+        const dns = j.jstr(j.callObj(entry, "get", GEN_SIG, [1])).toLowerCase();
         names.push(dns);
         if (hostMatches(host, dns)) return { valid: true, reason: `trusted, host matches ${dns}` };
       }
@@ -15727,21 +15790,13 @@ ${stack}`);
     }
     section("TLS certificate verification", () => {
       const verifyer = cls(img, "Org.BouncyCastle.Crypto.Tls.AlwaysValidVerifyer");
-      try {
-        const reason = withJni((j) => setup(j), () => "no JVM");
-        ready = reason === "";
-        log(ready ? "TLS: validator ready (system trust store)" : `TLS: validator unavailable (${reason}); leaving connections as they were`);
-      } catch (error) {
-        ready = false;
-        log(`TLS: validator setup failed (${error}); leaving connections as they were`);
-      }
       verifyer.method("IsValid").implementation = function(targetUri, certs) {
         let host = "";
         try {
           host = isNull(targetUri) ? "" : String(call(targetUri, "get_Host")?.content ?? "").toLowerCase();
           const n = certs ? Number(certs.length) : 0;
-          if (!ready) {
-            tlsLog(host, `validator unavailable; allowing ${host || "?"}`);
+          if (!ensureReady()) {
+            tlsLog(host, `validator not ready; allowing ${host || "?"}`);
             return true;
           }
           const ders = [];
@@ -15773,7 +15828,7 @@ ${stack}`);
         tlsLog(host, `would REJECT ${host || "?"}: ${reason} (report-only, allowing)`);
         return true;
       }
-      log(`TLS: IsValid hooked; mode ${ENFORCE ? "ENFORCE" : "report-only"}, validator ${ready ? "ready" : "unavailable"}`);
+      log(`TLS: IsValid hooked; mode ${ENFORCE ? "ENFORCE" : "report-only"}, validator builds on first connection`);
     });
   })();
   startWatchdog.done();
