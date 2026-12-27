@@ -19,6 +19,13 @@ public final class LaunchActivity extends Activity {
   static final long RUNNING_CHECK_INTERVAL = 10 * 60 * 1000L;
   /** Set by the resource screen after it verified the data and started nothing. */
   static final String FROM_SETUP_EXTRA = "org.teslreborn.setup.FROM_SETUP";
+  /**
+   * The game activity the resource screen already resolved, passed on with
+   * FROM_SETUP so a start never depends on re-reading setup.json here: if that
+   * read failed only in this activity, the FROM_SETUP start would otherwise
+   * bounce back to the resource screen, which relaunches this one for ever.
+   */
+  static final String GAME_ACTIVITY_EXTRA = "org.teslreborn.setup.GAME_ACTIVITY";
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private PrelaunchUpdater.Cancellation cancel = new PrelaunchUpdater.Cancellation();
@@ -33,13 +40,16 @@ public final class LaunchActivity extends Activity {
     super.onCreate(state);
     DiagnosticsActivity.installShortcut(this);
     Intent target = new Intent(this, ResourceActivity.class);
-    String gameActivity = null;
+    // Seed from the resource screen's own value, so a FROM_SETUP start survives
+    // a setup.json read that fails only here; setup.json overwrites it below
+    // when it is readable.
+    String gameActivity = getIntent().getStringExtra(GAME_ACTIVITY_EXTRA);
     try {
       JSONObject setup;
       try (InputStream in = getAssets().open("tesl-reborn/setup.json")) {
         setup = new JSONObject(new String(PackInstaller.read(in, 256 * 1024), "UTF-8"));
       }
-      gameActivity = setup.optString("gameActivity", null);
+      gameActivity = setup.optString("gameActivity", gameActivity);
       File root = getExternalFilesDir(null);
       external = root;
       if (root == null) throw new java.io.IOException("App storage is unavailable");
@@ -83,7 +93,15 @@ public final class LaunchActivity extends Activity {
     }
     // The resource screen has just verified the data itself: never send the
     // player back to it from here, start the game as it did before.
-    if (getIntent().getBooleanExtra(FROM_SETUP_EXTRA, false) && gameActivity != null) {
+    if (getIntent().getBooleanExtra(FROM_SETUP_EXTRA, false)) {
+      if (gameActivity == null) {
+        // Came from the resource screen but the game activity cannot be
+        // resolved (setup.json unreadable here and none was passed on):
+        // relaunching the resource screen would only bounce straight back
+        // here, an endless loop. Stop on a message the player can act on.
+        screen("The game could not be started. Please reopen TESL Reborn.");
+        return;
+      }
       target = new Intent(Intent.ACTION_MAIN);
       target.setClassName(getPackageName(), gameActivity);
       target.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);

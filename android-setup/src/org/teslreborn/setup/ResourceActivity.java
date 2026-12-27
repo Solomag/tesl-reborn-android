@@ -1007,6 +1007,10 @@ public class ResourceActivity extends Activity {
       if (!GameProcess.running(this)) {
         Intent gate = new Intent(this, LaunchActivity.class);
         gate.putExtra(LaunchActivity.FROM_SETUP_EXTRA, true);
+        // Hand on the game activity we already resolved, so the gate can start
+        // the game even if its own setup.json read fails (no bounce-back loop).
+        String game = setup != null ? setup.optString("gameActivity", null) : null;
+        if (game != null) gate.putExtra(LaunchActivity.GAME_ACTIVITY_EXTRA, game);
         gate.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
         startActivity(gate);
         overridePendingTransition(0, 0);
