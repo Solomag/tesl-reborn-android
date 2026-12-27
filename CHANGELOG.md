@@ -11,7 +11,7 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
-## v4.350 — new APK
+## v4.350 — new APK — Stable
 
 - **Security: the server identity check is now guaranteed in place before the
   first connection on every device.** The check is now installed at the exact
@@ -22,7 +22,7 @@ goes up when a new APK is needed), the second the patch. A Builder is
   keeps this exact-place install correct across future game updates; the patch
   alone already applies it on the current game. Nothing changes in how you play.
 
-## v4.349 — Stable
+## v4.349
 
 - **Security: the identity check now reaches its trust store the same way on
   every device.** A reliability improvement to the recent security update: the
