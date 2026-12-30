@@ -7,16 +7,16 @@
   // What this patch brings, one line per language, shown with "update
   // applied". Rewrite it with every patch (CHANGELOG.md has the full list).
   const PATCH_NOTES = {
-    en: "The server identity check is now guaranteed in place before the first connection on every device. Nothing changes in how you play.",
-    ru: "Проверка подлинности сервера теперь гарантированно включена до первого соединения на любом устройстве. В игре ничего не меняется.",
-    de: "Die Prüfung der Serveridentität ist jetzt auf jedem Gerät garantiert vor der ersten Verbindung aktiv. Am Spiel ändert sich nichts.",
-    es: "La verificación de identidad del servidor ya está garantizada antes de la primera conexión en todos los dispositivos. Nada cambia en el juego.",
-    fr: "La vérification de l'identité du serveur est désormais garantie avant la première connexion sur tous les appareils. Rien ne change dans le jeu.",
-    it: "La verifica dell'identità del server è ora garantita prima della prima connessione su ogni dispositivo. Nel gioco non cambia nulla.",
-    pl: "Weryfikacja tożsamości serwera jest teraz gwarantowana przed pierwszym połączeniem na każdym urządzeniu. W grze nic się nie zmienia.",
-    pt: "A verificação de identidade do servidor agora é garantida antes da primeira conexão em todos os dispositivos. Nada muda no jogo.",
-    tr: "Sunucu kimlik doğrulaması artık her cihazda ilk bağlantıdan önce kesin olarak devrede. Oyunda hiçbir şey değişmez.",
-    zh: "服务器身份验证现在保证在每台设备上的首次连接之前生效。游戏体验没有变化。"
+    en: "Fixes a fault in the server identity check that could leave the game loading forever, for example after a match.",
+    ru: "Исправлен сбой в проверке подлинности сервера, из-за которого игра могла бесконечно загружаться, например после матча.",
+    de: "Behebt einen Fehler in der Prüfung der Serveridentität, durch den das Spiel endlos laden konnte, zum Beispiel nach einem Match.",
+    es: "Corrige un fallo en la verificación de identidad del servidor que podía dejar el juego cargando sin fin, por ejemplo tras una partida.",
+    fr: "Corrige un défaut de la vérification de l'identité du serveur qui pouvait bloquer le jeu sur un chargement sans fin, par exemple après un match.",
+    it: "Corregge un errore nella verifica dell'identità del server che poteva lasciare il gioco in caricamento infinito, per esempio dopo una partita.",
+    pl: "Naprawia błąd weryfikacji tożsamości serwera, przez który gra mogła ładować się bez końca, na przykład po meczu.",
+    pt: "Corrige uma falha na verificação de identidade do servidor que podia deixar o jogo carregando sem fim, por exemplo após uma partida.",
+    tr: "Sunucu kimlik doğrulamasında, örneğin maçtan sonra oyunun sonsuza dek yüklenmesine yol açabilen bir hata düzeltildi.",
+    zh: "修复了服务器身份验证中的一个故障，该故障可能导致游戏一直加载，例如在对局结束后。"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";

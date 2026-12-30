@@ -11,6 +11,14 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## v4.351
+
+- **Fixed: the game could load forever, for example after a match.** The server
+  identity check added in the recent security patches could be cut off half-way
+  while Android was running it, and the connection it was checking then hung.
+  The check now lets Android finish its own work. If the check ever fails again,
+  the log a report carries says at which step and how often. No new APK needed.
+
 ## v4.350 — new APK — Stable
 
 - **Security: the server identity check is now guaranteed in place before the

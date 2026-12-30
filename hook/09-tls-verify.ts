@@ -44,11 +44,23 @@
     // ---- raw JNI, no Frida Java bridge (same approach as hook/07) ----
     // JNINativeInterface_ function-table indices (stable across Android); the
     // ones hook/07 uses line up with these.
+    //
+    // exceptions: "propagate" is required on every call that can run Java or
+    // game code. ART handles some SIGSEGVs of its own: compiled Java code has
+    // no explicit null checks (and on newer Android no explicit suspend
+    // checks), it faults and ART's handler turns the fault into a
+    // NullPointerException or a pause for the garbage collector. Frida's
+    // default ("steal") takes that signal first and jumps out of the JNI call
+    // half-way: a JS "access violation" for us, and a thread ART still counts
+    // as running Java, so later calls fail or hang (report 157: endless
+    // loading after a match; reproduced with String.contains(null)). The
+    // price: a real crash in here is a crash, not a JS error.
+    const CALL: any = { exceptions: "propagate" };
     const fns = new Map<string, any>();
     const table = (self: NativePointer, index: number, ret: string, args: string[]) => {
       const at = self.readPointer().add(index * Process.pointerSize).readPointer(), key = `${at}`;
       let f = fns.get(key);
-      if (!f) { f = new NativeFunction(at, ret as any, ["pointer", ...args] as any); fns.set(key, f); }
+      if (!f) { f = new NativeFunction(at, ret as any, ["pointer", ...args] as any, CALL); fns.set(key, f); }
       return (...rest: any[]) => f(self, ...rest);
     };
 
@@ -279,13 +291,15 @@
 
     // Validate one chain (DER bytes, leaf first) against the system trust store
     // and the host. Returns a verdict; never throws for a rejection.
-    function validate(j: any, host: string, ders: { ptr: NativePointer, len: number }[]): { valid: boolean, reason: string } {
+    // at.stage says how far it got, for the error line.
+    function validate(j: any, host: string, ders: { ptr: NativePointer, len: number }[], at: { stage: string }): { valid: boolean, reason: string } {
       const n = ders.length;
       if (n === 0) return { valid: false, reason: "no certificates" };
       const chain = j.objectArray(n, G.X509Certificate);
       let leaf: NativePointer = NULL;
       const GEN_SIG = "(I)Ljava/lang/Object;";
       for (let i = 0; i < n; i++) {
+        at.stage = `parsing certificate ${i}`;
         const ba = j.byteArray(ders[i].ptr, ders[i].len);
         const stream = j.newObject(G.ByteArrayInputStream, G.baisCtor, [ba]);
         const cert = j.callObj(G.certFactory, "generateCertificate", "(Ljava/io/InputStream;)Ljava/security/cert/Certificate;", [stream]);
@@ -293,9 +307,11 @@
         j.setObjElem(chain, i, cert);
         if (i === 0) leaf = cert;
       }
+      at.stage = "checking the chain";
       j.callVoid(G.trustManager, "checkServerTrusted", "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V", [chain, j.str("GENERIC")]);
       if (j.clearEx()) return { valid: false, reason: "chain not trusted by the system store" };
 
+      at.stage = "reading the host names";
       const san = j.callObj(leaf, "getSubjectAlternativeNames", "()Ljava/util/Collection;", []);
       if (j.clearEx()) return { valid: false, reason: "SubjectAlternativeNames read failed" };
       if (san.isNull()) return { valid: false, reason: "certificate has no SubjectAlternativeNames" };
@@ -326,6 +342,19 @@
       lastByHost.set(key, message);
       if (lastByHost.size > 64) lastByHost.delete(lastByHost.keys().next().value);
       log(`TLS: ${message}`);
+    }
+
+    // The check itself failed (not the certificate): the connection is allowed.
+    // Counted per host, since a repeat is what a report has to show; the first
+    // 20 are logged and then every 50th. It counts as a verdict change, so the
+    // next VALID of the host is logged again.
+    const errorsByHost = new Map<string, number>();
+    function errorOutcome(host: string, stage: string, error: unknown): number {
+      const key = host || "?", count = (errorsByHost.get(key) || 0) + 1;
+      errorsByHost.set(key, count);
+      if (errorsByHost.size > 64) errorsByHost.delete(errorsByHost.keys().next().value);
+      if (count <= 20 || count % 50 === 0) tlsLog(host, `error #${count} on ${key} while ${stage} (allowing): ${error}`);
+      return 1;
     }
 
     // A real certificate rejection (1 = allow, 0 = reject), gated on ENFORCE.
@@ -454,10 +483,10 @@
     }
 
     const api: any = {};
-    const apiFn = (m: Module, name: string, ret: string, args: string[]) => {
+    const apiFn = (m: Module, name: string, ret: string, args: string[], options?: any) => {
       const p = m.findExportByName(name);
       if (!p) throw Error(`export ${name} missing`);
-      return new NativeFunction(p, ret as any, args as any);
+      return options ? new NativeFunction(p, ret as any, args as any, options) : new NativeFunction(p, ret as any, args as any);
     };
     let nativeInstalled = false;
     let installFailLogged = false; // report a persistent install failure once, not every tick
@@ -489,6 +518,7 @@
       const HDR = 0x20; // Il2CppArray element offset on 64-bit (obj + bounds + max_length)
       return new NativeCallback(function (_self: NativePointer, uri: NativePointer, certs: NativePointer) {
         let host = "";
+        const at = { stage: "reading the host" };
         try {
           if (uri && !uri.isNull()) {
             const uriCls = api.objectGetClass(uri) as NativePointer;
@@ -496,6 +526,7 @@
             if (!getHost.isNull()) host = readIl2String(invoke0(getHost, uri)).toLowerCase();
           }
           const n = (certs && !certs.isNull()) ? (api.arrayLength(certs) as number) : 0;
+          at.stage = "building the validator";
           if (!ensureReady()) { tlsLog(host, `validator not ready; allowing ${host || "?"}`); return 1; }
           // Extraction/infrastructure failures must fail OPEN (the 336 lesson):
           // only a verdict from validate() on data we actually read may reject.
@@ -506,6 +537,7 @@
 
           const ders: { ptr: NativePointer, len: number }[] = [];
           for (let i = 0; i < n; i++) {
+            at.stage = `encoding certificate ${i}`;
             const cert = certs.add(HDR + i * Process.pointerSize).readPointer() as NativePointer;
             if (cert.isNull()) { tlsLog(host, `certificate ${i} unreadable; allowing ${host}`); return 1; }
             const cCls = api.objectGetClass(cert) as NativePointer;
@@ -527,15 +559,15 @@
             ders.push({ ptr: buf, len });
           }
 
-          const verdict = withJni((j) => validate(j, host, ders), () => ({ valid: false, reason: "no JVM", infra: true } as any));
+          at.stage = "entering Java";
+          const verdict = withJni((j) => validate(j, host, ders, at), () => ({ valid: false, reason: "no JVM", infra: true } as any));
           if ((verdict as any).infra) { tlsLog(host, `infrastructure failure (${verdict.reason}); allowing ${host || "?"}`); return 1; }
           if (verdict.valid) { tlsLog(host, `VALID ${host} (${n} certs): ${verdict.reason}`); return 1; }
           return invalidOutcome(host, verdict.reason);
         } catch (error) {
           // A bug here must never take connections down (the 336 lesson): log
           // loudly and allow. Real rejections return through invalidOutcome.
-          tlsLog(host, `error on ${host || "?"} (allowing): ${error}`);
-          return 1;
+          return errorOutcome(host, at.stage, error);
         }
       }, "uint8", ["pointer", "pointer", "pointer", "pointer"]);
     }
@@ -544,7 +576,7 @@
     function installNative(m: Module): boolean {
       if (nativeInstalled) return true;
       try {
-        api.runtimeInvoke = apiFn(m, "il2cpp_runtime_invoke", "pointer", ["pointer", "pointer", "pointer", "pointer"]);
+        api.runtimeInvoke = apiFn(m, "il2cpp_runtime_invoke", "pointer", ["pointer", "pointer", "pointer", "pointer"], CALL); // runs game code, as in hook/13
         api.classFromName = apiFn(m, "il2cpp_class_from_name", "pointer", ["pointer", "pointer", "pointer"]);
         api.classGetMethod = apiFn(m, "il2cpp_class_get_method_from_name", "pointer", ["pointer", "pointer", "int"]);
         api.objectGetClass = apiFn(m, "il2cpp_object_get_class", "pointer", ["pointer"]);

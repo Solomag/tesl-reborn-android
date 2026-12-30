@@ -5602,12 +5602,13 @@ void finish (void) { finished = 1; }
 })();
 (() => {
   const ENFORCE = true;
+  const CALL = { exceptions: "propagate" };
   const fns = /* @__PURE__ */ new Map();
   const table = (self, index, ret, args) => {
     const at = self.readPointer().add(index * Process.pointerSize).readPointer(), key = `${at}`;
     let f = fns.get(key);
     if (!f) {
-      f = new NativeFunction(at, ret, ["pointer", ...args]);
+      f = new NativeFunction(at, ret, ["pointer", ...args], CALL);
       fns.set(key, f);
     }
     return (...rest) => f(self, ...rest);
@@ -5853,13 +5854,14 @@ void finish (void) { finished = 1; }
     }
     return false;
   }
-  function validate(j, host, ders) {
+  function validate(j, host, ders, at) {
     const n = ders.length;
     if (n === 0) return { valid: false, reason: "no certificates" };
     const chain = j.objectArray(n, G.X509Certificate);
     let leaf = NULL;
     const GEN_SIG = "(I)Ljava/lang/Object;";
     for (let i = 0; i < n; i++) {
+      at.stage = `parsing certificate ${i}`;
       const ba = j.byteArray(ders[i].ptr, ders[i].len);
       const stream = j.newObject(G.ByteArrayInputStream, G.baisCtor, [ba]);
       const cert = j.callObj(G.certFactory, "generateCertificate", "(Ljava/io/InputStream;)Ljava/security/cert/Certificate;", [stream]);
@@ -5867,8 +5869,10 @@ void finish (void) { finished = 1; }
       j.setObjElem(chain, i, cert);
       if (i === 0) leaf = cert;
     }
+    at.stage = "checking the chain";
     j.callVoid(G.trustManager, "checkServerTrusted", "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V", [chain, j.str("GENERIC")]);
     if (j.clearEx()) return { valid: false, reason: "chain not trusted by the system store" };
+    at.stage = "reading the host names";
     const san = j.callObj(leaf, "getSubjectAlternativeNames", "()Ljava/util/Collection;", []);
     if (j.clearEx()) return { valid: false, reason: "SubjectAlternativeNames read failed" };
     if (san.isNull()) return { valid: false, reason: "certificate has no SubjectAlternativeNames" };
@@ -5895,6 +5899,14 @@ void finish (void) { finished = 1; }
     lastByHost.set(key, message);
     if (lastByHost.size > 64) lastByHost.delete(lastByHost.keys().next().value);
     log(`TLS: ${message}`);
+  }
+  const errorsByHost = /* @__PURE__ */ new Map();
+  function errorOutcome(host, stage, error) {
+    const key = host || "?", count = (errorsByHost.get(key) || 0) + 1;
+    errorsByHost.set(key, count);
+    if (errorsByHost.size > 64) errorsByHost.delete(errorsByHost.keys().next().value);
+    if (count <= 20 || count % 50 === 0) tlsLog(host, `error #${count} on ${key} while ${stage} (allowing): ${error}`);
+    return 1;
   }
   function invalidOutcome(host, reason) {
     if (ENFORCE) {
@@ -6011,10 +6023,10 @@ void finish (void) { finished = 1; }
     return rvaAssetState;
   }
   const api = {};
-  const apiFn = (m, name, ret, args) => {
+  const apiFn = (m, name, ret, args, options) => {
     const p = m.findExportByName(name);
     if (!p) throw Error(`export ${name} missing`);
-    return new NativeFunction(p, ret, args);
+    return options ? new NativeFunction(p, ret, args, options) : new NativeFunction(p, ret, args);
   };
   let nativeInstalled = false;
   let installFailLogged = false;
@@ -6038,6 +6050,7 @@ void finish (void) { finished = 1; }
     const HDR = 32;
     return new NativeCallback(function(_self, uri, certs) {
       let host = "";
+      const at = { stage: "reading the host" };
       try {
         if (uri && !uri.isNull()) {
           const uriCls = api.objectGetClass(uri);
@@ -6045,6 +6058,7 @@ void finish (void) { finished = 1; }
           if (!getHost.isNull()) host = readIl2String(invoke0(getHost, uri)).toLowerCase();
         }
         const n = certs && !certs.isNull() ? api.arrayLength(certs) : 0;
+        at.stage = "building the validator";
         if (!ensureReady()) {
           tlsLog(host, `validator not ready; allowing ${host || "?"}`);
           return 1;
@@ -6059,6 +6073,7 @@ void finish (void) { finished = 1; }
         }
         const ders = [];
         for (let i = 0; i < n; i++) {
+          at.stage = `encoding certificate ${i}`;
           const cert = certs.add(HDR + i * Process.pointerSize).readPointer();
           if (cert.isNull()) {
             tlsLog(host, `certificate ${i} unreadable; allowing ${host}`);
@@ -6085,7 +6100,8 @@ void finish (void) { finished = 1; }
           if (len > 0) Memory.copy(buf, derArr.add(HDR), len);
           ders.push({ ptr: buf, len });
         }
-        const verdict = withJni((j) => validate(j, host, ders), () => ({ valid: false, reason: "no JVM", infra: true }));
+        at.stage = "entering Java";
+        const verdict = withJni((j) => validate(j, host, ders, at), () => ({ valid: false, reason: "no JVM", infra: true }));
         if (verdict.infra) {
           tlsLog(host, `infrastructure failure (${verdict.reason}); allowing ${host || "?"}`);
           return 1;
@@ -6096,15 +6112,14 @@ void finish (void) { finished = 1; }
         }
         return invalidOutcome(host, verdict.reason);
       } catch (error) {
-        tlsLog(host, `error on ${host || "?"} (allowing): ${error}`);
-        return 1;
+        return errorOutcome(host, at.stage, error);
       }
     }, "uint8", ["pointer", "pointer", "pointer", "pointer"]);
   }
   function installNative(m) {
     if (nativeInstalled) return true;
     try {
-      api.runtimeInvoke = apiFn(m, "il2cpp_runtime_invoke", "pointer", ["pointer", "pointer", "pointer", "pointer"]);
+      api.runtimeInvoke = apiFn(m, "il2cpp_runtime_invoke", "pointer", ["pointer", "pointer", "pointer", "pointer"], CALL);
       api.classFromName = apiFn(m, "il2cpp_class_from_name", "pointer", ["pointer", "pointer", "pointer"]);
       api.classGetMethod = apiFn(m, "il2cpp_class_get_method_from_name", "pointer", ["pointer", "pointer", "int"]);
       api.objectGetClass = apiFn(m, "il2cpp_object_get_class", "pointer", ["pointer"]);
@@ -14031,16 +14046,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "The server identity check is now guaranteed in place before the first connection on every device. Nothing changes in how you play.",
-    ru: "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043F\u043E\u0434\u043B\u0438\u043D\u043D\u043E\u0441\u0442\u0438 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 \u0442\u0435\u043F\u0435\u0440\u044C \u0433\u0430\u0440\u0430\u043D\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u043E \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0434\u043E \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u0441\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u044F \u043D\u0430 \u043B\u044E\u0431\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435. \u0412 \u0438\u0433\u0440\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
-    de: "Die Pr\xFCfung der Serveridentit\xE4t ist jetzt auf jedem Ger\xE4t garantiert vor der ersten Verbindung aktiv. Am Spiel \xE4ndert sich nichts.",
-    es: "La verificaci\xF3n de identidad del servidor ya est\xE1 garantizada antes de la primera conexi\xF3n en todos los dispositivos. Nada cambia en el juego.",
-    fr: "La v\xE9rification de l'identit\xE9 du serveur est d\xE9sormais garantie avant la premi\xE8re connexion sur tous les appareils. Rien ne change dans le jeu.",
-    it: "La verifica dell'identit\xE0 del server \xE8 ora garantita prima della prima connessione su ogni dispositivo. Nel gioco non cambia nulla.",
-    pl: "Weryfikacja to\u017Csamo\u015Bci serwera jest teraz gwarantowana przed pierwszym po\u0142\u0105czeniem na ka\u017Cdym urz\u0105dzeniu. W grze nic si\u0119 nie zmienia.",
-    pt: "A verifica\xE7\xE3o de identidade do servidor agora \xE9 garantida antes da primeira conex\xE3o em todos os dispositivos. Nada muda no jogo.",
-    tr: "Sunucu kimlik do\u011Frulamas\u0131 art\u0131k her cihazda ilk ba\u011Flant\u0131dan \xF6nce kesin olarak devrede. Oyunda hi\xE7bir \u015Fey de\u011Fi\u015Fmez.",
-    zh: "\u670D\u52A1\u5668\u8EAB\u4EFD\u9A8C\u8BC1\u73B0\u5728\u4FDD\u8BC1\u5728\u6BCF\u53F0\u8BBE\u5907\u4E0A\u7684\u9996\u6B21\u8FDE\u63A5\u4E4B\u524D\u751F\u6548\u3002\u6E38\u620F\u4F53\u9A8C\u6CA1\u6709\u53D8\u5316\u3002"
+    en: "Fixes a fault in the server identity check that could leave the game loading forever, for example after a match.",
+    ru: "\u0418\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D \u0441\u0431\u043E\u0439 \u0432 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0435 \u043F\u043E\u0434\u043B\u0438\u043D\u043D\u043E\u0441\u0442\u0438 \u0441\u0435\u0440\u0432\u0435\u0440\u0430, \u0438\u0437-\u0437\u0430 \u043A\u043E\u0442\u043E\u0440\u043E\u0433\u043E \u0438\u0433\u0440\u0430 \u043C\u043E\u0433\u043B\u0430 \u0431\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044C\u0441\u044F, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 \u043F\u043E\u0441\u043B\u0435 \u043C\u0430\u0442\u0447\u0430.",
+    de: "Behebt einen Fehler in der Pr\xFCfung der Serveridentit\xE4t, durch den das Spiel endlos laden konnte, zum Beispiel nach einem Match.",
+    es: "Corrige un fallo en la verificaci\xF3n de identidad del servidor que pod\xEDa dejar el juego cargando sin fin, por ejemplo tras una partida.",
+    fr: "Corrige un d\xE9faut de la v\xE9rification de l'identit\xE9 du serveur qui pouvait bloquer le jeu sur un chargement sans fin, par exemple apr\xE8s un match.",
+    it: "Corregge un errore nella verifica dell'identit\xE0 del server che poteva lasciare il gioco in caricamento infinito, per esempio dopo una partita.",
+    pl: "Naprawia b\u0142\u0105d weryfikacji to\u017Csamo\u015Bci serwera, przez kt\xF3ry gra mog\u0142a \u0142adowa\u0107 si\u0119 bez ko\u0144ca, na przyk\u0142ad po meczu.",
+    pt: "Corrige uma falha na verifica\xE7\xE3o de identidade do servidor que podia deixar o jogo carregando sem fim, por exemplo ap\xF3s uma partida.",
+    tr: "Sunucu kimlik do\u011Frulamas\u0131nda, \xF6rne\u011Fin ma\xE7tan sonra oyunun sonsuza dek y\xFCklenmesine yol a\xE7abilen bir hata d\xFCzeltildi.",
+    zh: "\u4FEE\u590D\u4E86\u670D\u52A1\u5668\u8EAB\u4EFD\u9A8C\u8BC1\u4E2D\u7684\u4E00\u4E2A\u6545\u969C\uFF0C\u8BE5\u6545\u969C\u53EF\u80FD\u5BFC\u81F4\u6E38\u620F\u4E00\u76F4\u52A0\u8F7D\uFF0C\u4F8B\u5982\u5728\u5BF9\u5C40\u7ED3\u675F\u540E\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
