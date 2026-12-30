@@ -11,6 +11,14 @@ offers its update when started.
 goes up when a new APK is needed), the second the patch. A Builder is
 *Builder 2.230*: the level of the APKs it makes, then its build.
 
+## Builder, 30 December 2026
+
+- **Builder:** the download is current again. Since 27 December new Builders
+  were not published, so APKs built with the downloaded one lacked the
+  exact-place identity check of v4.350.
+- **Builder:** in APKs it builds, the setup screen and the game's start screen
+  can no longer keep sending you back to each other.
+
 ## v4.351 — Stable
 
 - **Fixed: the game could load forever, for example after a match.** The server

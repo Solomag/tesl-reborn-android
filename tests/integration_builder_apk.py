@@ -1,15 +1,43 @@
 """Full APK build/sign/inspect with synthetic inputs; no original game files."""
 
+import hashlib
 import io
 import json
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import zipfile
 
-from builder.build import build, data_root, PACKAGE, OBB
+from builder.build import (
+    build, data_root, tls_isvalid, PACKAGE, OBB, TLS_ISVALID_BODY, TLS_ISVALID_RVA
+)
 from unittest.mock import patch
+
+
+def fake_il2cpp(body):
+    """An ELF64 with one PT_LOAD that puts body at IsValid's real RVA. Its file
+    offset differs from the RVA, so the address translation is exercised too."""
+    header, offset = 64 + 56, 0x200
+    ident = b"\x7fELF" + bytes([2, 1, 1]) + bytes(9)
+    elf = ident + struct.pack(
+        "<HHIQQQIHHHHHH", 3, 183, 1, 0, 64, 0, 0, 64, 56, 1, 0, 0, 0
+    )
+    elf += struct.pack(
+        "<IIQQQQQQ", 1, 5, offset, TLS_ISVALID_RVA, TLS_ISVALID_RVA, len(body), len(body), 4
+    )
+    assert len(elf) == header
+    return elf.ljust(offset, b"\0") + body
+
+
+def assert_refused(il2cpp):
+    try:
+        tls_isvalid(il2cpp)
+    except ValueError as error:
+        assert "not the build the TLS IsValid RVA" in str(error), error
+    else:
+        raise AssertionError("a foreign libil2cpp.so was accepted")
 
 
 def main():
@@ -102,6 +130,15 @@ def main():
         with zipfile.ZipFile(base, "a") as z:
             z.write(dex / "classes.dex", "classes.dex")
             z.write(vendor / "gadget.so", "lib/arm64-v8a/libmain.so")
+            il2cpp = fake_il2cpp(TLS_ISVALID_BODY)
+            z.writestr("lib/arm64-v8a/libil2cpp.so", il2cpp)
+        il2cpp_sha256 = hashlib.sha256(il2cpp).hexdigest()
+        # The real check, with the real game's sha256: right code, wrong binary.
+        assert_refused(il2cpp)
+        # The right sha256 is not enough either when the code at the RVA differs.
+        other = fake_il2cpp(bytes(8))
+        with patch("builder.build.TLS_IL2CPP_SHA256", hashlib.sha256(other).hexdigest()):
+            assert_refused(other)
         game = root / "game"
         assets = game / "The Elder Scrolls Legends_Data/StreamingAssets"
         assets.mkdir(parents=True)
@@ -145,7 +182,10 @@ def main():
         def emojis(work, *args):
             shutil.copytree(repo / "resources/emojis", work / "emojis")
 
-        with patch("builder.build.prepare_builder_emojis", side_effect=emojis):
+        # Only the expected sha256 is the fixture's; the check itself runs as is.
+        with patch("builder.build.prepare_builder_emojis", side_effect=emojis), patch(
+            "builder.build.TLS_IL2CPP_SHA256", il2cpp_sha256
+        ):
             for embedded, fmt in [(False, "manual"), (True, "xapk"), (False, "apk")]:
                 result = build(
                     game,
@@ -180,6 +220,10 @@ def main():
                 with zipfile.ZipFile(apk) as z:
                     assert z.testzip() is None
                     settings = json.loads(z.read("assets/tesl-reborn/setup.json"))
+                    assert json.loads(z.read("assets/tesl-reborn/tls.json")) == {
+                        "isValidRva": TLS_ISVALID_RVA,
+                        "il2cppSha256": il2cpp_sha256,
+                    }
                     assert settings["hookRelease"] == json.loads((repo / "runtime/manifest.json").read_text())
                     assert any(b"PrelaunchUpdater" in z.read(name) for name in z.namelist() if name.startswith("classes") and name.endswith(".dex"))
                     assert settings["gameActivity"] == PACKAGE + ".UnityPlayerActivity"

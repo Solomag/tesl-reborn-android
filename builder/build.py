@@ -6,6 +6,7 @@ import os
 import re
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -484,6 +485,55 @@ def patch_game_touch(decoded, activity):
     return activity
 
 
+# TLS cold-start window A: the OTA core replaces the certificate verifier at
+# AlwaysValidVerifyer.IsValid's exact address, which -- unlike resolving it by
+# class name -- needs no il2cpp class/assembly registration, so it is in place
+# before even the first connection of a cold start. The address is build-exact:
+# confirm the packaged libil2cpp.so is the binary the RVA was derived from (by
+# sha256 and by the 8-byte "return true" body at the RVA), then ship that RVA as
+# an asset the core reads. The asset is inside the APK, covered by its signature.
+TLS_IL2CPP_SHA256 = "9801e07af0b1690b592fa784306a28a20f9000f8a5c696990820021d339c4ff2"
+TLS_ISVALID_RVA = 0x129B2CC
+TLS_ISVALID_BODY = bytes.fromhex("e0030032c0035fd6")  # orr w0, wzr, #1 ; ret
+
+
+def _rva_to_file_offset(elf: bytes, rva: int):
+    """The RVA is a virtual address; translate it to a file offset through the ELF
+    program headers before reading the body, so the check stays correct even on
+    a future build whose .text file offset differs from its virtual address
+    (the runtime likewise uses m.base.add(rva), a virtual address)."""
+    if elf[:4] != b"\x7fELF" or elf[4] != 2:  # ELF64 little-endian only
+        return None
+    e_phoff = struct.unpack_from("<Q", elf, 0x20)[0]
+    e_phentsize = struct.unpack_from("<H", elf, 0x36)[0]
+    e_phnum = struct.unpack_from("<H", elf, 0x38)[0]
+    for i in range(e_phnum):
+        base = e_phoff + i * e_phentsize
+        (p_type,) = struct.unpack_from("<I", elf, base)
+        if p_type != 1:  # PT_LOAD
+            continue
+        p_offset, p_vaddr = struct.unpack_from("<QQ", elf, base + 0x08)
+        p_filesz = struct.unpack_from("<Q", elf, base + 0x20)[0]
+        if p_vaddr <= rva < p_vaddr + p_filesz:
+            return p_offset + (rva - p_vaddr)
+    return None
+
+
+def tls_isvalid(il2cpp: bytes):
+    """The tls.json contents for this exact libil2cpp.so; refuses any other build."""
+    digest = hashlib.sha256(il2cpp).hexdigest()
+    body_offset = _rva_to_file_offset(il2cpp, TLS_ISVALID_RVA)
+    body = il2cpp[body_offset : body_offset + 8] if body_offset is not None else b""
+    if digest != TLS_IL2CPP_SHA256 or body != TLS_ISVALID_BODY:
+        raise ValueError(
+            "The packaged libil2cpp.so is not the build the TLS IsValid RVA was derived "
+            f"from (sha256 {digest}). Re-derive AlwaysValidVerifyer.IsValid's RVA from a "
+            "fresh dump, then update TLS_IL2CPP_SHA256 and TLS_ISVALID_RVA here and "
+            "ISVALID_RVA in hook/09-tls-verify.ts (runtime/core.js is rebuilt from it)."
+        )
+    return {"isValidRva": TLS_ISVALID_RVA, "il2cppSha256": digest}
+
+
 def native_base(base, work, vendor, setup, embedded, catalog, log):
     import lief
 
@@ -590,52 +640,10 @@ def native_base(base, work, vendor, setup, embedded, catalog, log):
     # Simplified Chinese: a text-only language over English (see hook/17-translation-fixes.ts).
     for path in sorted((data_root() / "languages" / "zh_cn").iterdir()):
         extra["assets/tesl-reborn/zh_cn/" + path.name] = path
-    # TLS cold-start window A: the OTA core replaces the certificate verifier at
-    # AlwaysValidVerifyer.IsValid's exact address, which -- unlike resolving it by
-    # class name -- needs no il2cpp class/assembly registration, so it is in place
-    # before even the first connection of a cold start. The address is build-exact:
-    # confirm the packaged libil2cpp.so is the binary the RVA was derived from (by
-    # sha256 and by the 8-byte "return true" body at the RVA), then ship that RVA as
-    # an asset the core reads. The asset is inside the APK, covered by its signature.
-    TLS_IL2CPP_SHA256 = "9801e07af0b1690b592fa784306a28a20f9000f8a5c696990820021d339c4ff2"
-    TLS_ISVALID_RVA = 0x129B2CC
-    TLS_ISVALID_BODY = bytes.fromhex("e0030032c0035fd6")  # orr w0, wzr, #1 ; ret
     with zipfile.ZipFile(patched) as archive:
-        il2cpp = archive.read("lib/arm64-v8a/libil2cpp.so")
-    digest = hashlib.sha256(il2cpp).hexdigest()
-    # The RVA is a virtual address; translate it to a file offset through the ELF
-    # program headers before reading the body, so the check stays correct even on
-    # a future build whose .text file offset differs from its virtual address
-    # (the runtime likewise uses m.base.add(rva), a virtual address).
-    def _rva_to_file_offset(elf: bytes, rva: int):
-        import struct
-        if elf[:4] != b"\x7fELF" or elf[4] != 2:  # ELF64 little-endian only
-            return None
-        e_phoff = struct.unpack_from("<Q", elf, 0x20)[0]
-        e_phentsize = struct.unpack_from("<H", elf, 0x36)[0]
-        e_phnum = struct.unpack_from("<H", elf, 0x38)[0]
-        for i in range(e_phnum):
-            base = e_phoff + i * e_phentsize
-            (p_type,) = struct.unpack_from("<I", elf, base)
-            if p_type != 1:  # PT_LOAD
-                continue
-            p_offset, p_vaddr = struct.unpack_from("<QQ", elf, base + 0x08)
-            p_filesz = struct.unpack_from("<Q", elf, base + 0x20)[0]
-            if p_vaddr <= rva < p_vaddr + p_filesz:
-                return p_offset + (rva - p_vaddr)
-        return None
-
-    body_offset = _rva_to_file_offset(il2cpp, TLS_ISVALID_RVA)
-    body = il2cpp[body_offset : body_offset + 8] if body_offset is not None else b""
-    if digest != TLS_IL2CPP_SHA256 or body != TLS_ISVALID_BODY:
-        raise ValueError(
-            "The packaged libil2cpp.so is not the build the TLS IsValid RVA was derived "
-            f"from (sha256 {digest}). Re-derive AlwaysValidVerifyer.IsValid's RVA from a "
-            "fresh dump, then update TLS_IL2CPP_SHA256 and TLS_ISVALID_RVA here and "
-            "ISVALID_RVA in hook/09-tls-verify.ts (runtime/core.js is rebuilt from it)."
-        )
+        tls_settings = tls_isvalid(archive.read("lib/arm64-v8a/libil2cpp.so"))
     tls = work / "tls.json"
-    tls.write_text(json.dumps({"isValidRva": TLS_ISVALID_RVA, "il2cppSha256": digest}))
+    tls.write_text(json.dumps(tls_settings))
     extra["assets/tesl-reborn/tls.json"] = tls
 
     small = work / "small-unsigned.apk"
