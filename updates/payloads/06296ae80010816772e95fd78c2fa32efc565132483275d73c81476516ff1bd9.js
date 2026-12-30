@@ -5602,12 +5602,13 @@ void finish (void) { finished = 1; }
 })();
 (() => {
   const ENFORCE = true;
+  const CALL = { exceptions: "propagate" };
   const fns = /* @__PURE__ */ new Map();
   const table = (self, index, ret, args) => {
     const at = self.readPointer().add(index * Process.pointerSize).readPointer(), key = `${at}`;
     let f = fns.get(key);
     if (!f) {
-      f = new NativeFunction(at, ret, ["pointer", ...args]);
+      f = new NativeFunction(at, ret, ["pointer", ...args], CALL);
       fns.set(key, f);
     }
     return (...rest) => f(self, ...rest);
@@ -5853,13 +5854,14 @@ void finish (void) { finished = 1; }
     }
     return false;
   }
-  function validate(j, host, ders) {
+  function validate(j, host, ders, at) {
     const n = ders.length;
     if (n === 0) return { valid: false, reason: "no certificates" };
     const chain = j.objectArray(n, G.X509Certificate);
     let leaf = NULL;
     const GEN_SIG = "(I)Ljava/lang/Object;";
     for (let i = 0; i < n; i++) {
+      at.stage = `parsing certificate ${i}`;
       const ba = j.byteArray(ders[i].ptr, ders[i].len);
       const stream = j.newObject(G.ByteArrayInputStream, G.baisCtor, [ba]);
       const cert = j.callObj(G.certFactory, "generateCertificate", "(Ljava/io/InputStream;)Ljava/security/cert/Certificate;", [stream]);
@@ -5867,8 +5869,10 @@ void finish (void) { finished = 1; }
       j.setObjElem(chain, i, cert);
       if (i === 0) leaf = cert;
     }
+    at.stage = "checking the chain";
     j.callVoid(G.trustManager, "checkServerTrusted", "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V", [chain, j.str("GENERIC")]);
     if (j.clearEx()) return { valid: false, reason: "chain not trusted by the system store" };
+    at.stage = "reading the host names";
     const san = j.callObj(leaf, "getSubjectAlternativeNames", "()Ljava/util/Collection;", []);
     if (j.clearEx()) return { valid: false, reason: "SubjectAlternativeNames read failed" };
     if (san.isNull()) return { valid: false, reason: "certificate has no SubjectAlternativeNames" };
@@ -5896,6 +5900,14 @@ void finish (void) { finished = 1; }
     if (lastByHost.size > 64) lastByHost.delete(lastByHost.keys().next().value);
     log(`TLS: ${message}`);
   }
+  const errorsByHost = /* @__PURE__ */ new Map();
+  function errorOutcome(host, stage, error) {
+    const key = host || "?", count = (errorsByHost.get(key) || 0) + 1;
+    errorsByHost.set(key, count);
+    if (errorsByHost.size > 64) errorsByHost.delete(errorsByHost.keys().next().value);
+    if (count <= 20 || count % 50 === 0) tlsLog(host, `error #${count} on ${key} while ${stage} (allowing): ${error}`);
+    return 1;
+  }
   function invalidOutcome(host, reason) {
     if (ENFORCE) {
       tlsLog(host, `REJECT ${host || "?"}: ${reason}`);
@@ -5905,11 +5917,116 @@ void finish (void) { finished = 1; }
     return 1;
   }
   const ISVALID_RVA = 19509964;
+  const ISVALID_BODY = [224, 3, 0, 50, 192, 3, 95, 214];
+  function looksLikeIsValid(addr) {
+    try {
+      const bytes = new Uint8Array(addr.readByteArray(8));
+      return ISVALID_BODY.every((b, i) => bytes[i] === b);
+    } catch (_) {
+      return false;
+    }
+  }
+  let rvaAssetState;
+  const rvaAssetNoted = /* @__PURE__ */ new Set();
+  const noteRva = (why) => {
+    if (rvaAssetNoted.size < 8 && !rvaAssetNoted.has(why)) {
+      rvaAssetNoted.add(why);
+      try {
+        log(`TLS: IsValid RVA asset ${why}`);
+      } catch (_) {
+      }
+    }
+  };
+  function apkFromModule(m) {
+    const p = m && m.path || "";
+    const bang = p.indexOf(".apk!");
+    if (bang >= 0) return p.slice(0, bang + 4);
+    const mm = p.match(/^(.*)\/lib\/[^/]+\/[^/]+$/);
+    return mm ? `${mm[1]}/base.apk` : "";
+  }
+  function latin1(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let s = "";
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return s;
+  }
+  function readSmallStoredEntry(apk, name) {
+    let f = null;
+    try {
+      f = new File(apk, "rb");
+      f.seek(0, File.SEEK_END);
+      const length = f.tell();
+      const tail = Math.min(length, 65536);
+      if (tail < 22) return null;
+      f.seek(length - tail);
+      const view = new DataView(f.readBytes(tail));
+      let eocd = -1;
+      for (let i = tail - 22; i >= 0; i--) if (view.getUint32(i, true) === 101010256) {
+        eocd = i;
+        break;
+      }
+      if (eocd < 0) return null;
+      const count = view.getUint16(eocd + 10, true);
+      let at = view.getUint32(eocd + 16, true);
+      for (let i = 0; i < count; i++) {
+        f.seek(at);
+        const head = new DataView(f.readBytes(46));
+        if (head.getUint32(0, true) !== 33639248) return null;
+        const method = head.getUint16(10, true), size = head.getUint32(24, true);
+        const nameLen = head.getUint16(28, true), extraLen = head.getUint16(30, true), commentLen = head.getUint16(32, true);
+        const offset = head.getUint32(42, true);
+        f.seek(at + 46);
+        const entryName = latin1(f.readBytes(nameLen));
+        at += 46 + nameLen + extraLen + commentLen;
+        if (entryName !== name) continue;
+        if (method !== 0 || !(size > 0) || size >= 4096) return null;
+        f.seek(offset);
+        const lh = new DataView(f.readBytes(30));
+        const dataAt = offset + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+        f.seek(dataAt);
+        return f.readBytes(size);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        f?.close();
+      } catch (_) {
+      }
+    }
+  }
+  function assetIsValidRva(apkHint) {
+    if (rvaAssetState !== void 0) return rvaAssetState;
+    rvaAssetState = null;
+    try {
+      const apk = apkHint || (typeof apkPath === "function" ? apkPath() : "");
+      if (!apk) {
+        noteRva("skipped: no apk path yet");
+        rvaAssetState = void 0;
+        return null;
+      }
+      const bytes = readSmallStoredEntry(apk, "assets/tesl-reborn/tls.json");
+      if (!bytes) {
+        noteRva("absent (pre-change APK); using built-in RVA");
+        return null;
+      }
+      const v = JSON.parse(latin1(bytes));
+      const n = typeof v.isValidRva === "string" ? Number(v.isValidRva) : v.isValidRva;
+      if (Number.isSafeInteger(n) && n > 0) {
+        rvaAssetState = n;
+        noteRva(`0x${n.toString(16)}`);
+      } else noteRva("malformed");
+    } catch (error) {
+      noteRva(`read failed (${error})`);
+    }
+    return rvaAssetState;
+  }
   const api = {};
-  const apiFn = (m, name, ret, args) => {
+  const apiFn = (m, name, ret, args, options) => {
     const p = m.findExportByName(name);
     if (!p) throw Error(`export ${name} missing`);
-    return new NativeFunction(p, ret, args);
+    return options ? new NativeFunction(p, ret, args, options) : new NativeFunction(p, ret, args);
   };
   let nativeInstalled = false;
   let installFailLogged = false;
@@ -5933,6 +6050,7 @@ void finish (void) { finished = 1; }
     const HDR = 32;
     return new NativeCallback(function(_self, uri, certs) {
       let host = "";
+      const at = { stage: "reading the host" };
       try {
         if (uri && !uri.isNull()) {
           const uriCls = api.objectGetClass(uri);
@@ -5940,6 +6058,7 @@ void finish (void) { finished = 1; }
           if (!getHost.isNull()) host = readIl2String(invoke0(getHost, uri)).toLowerCase();
         }
         const n = certs && !certs.isNull() ? api.arrayLength(certs) : 0;
+        at.stage = "building the validator";
         if (!ensureReady()) {
           tlsLog(host, `validator not ready; allowing ${host || "?"}`);
           return 1;
@@ -5954,6 +6073,7 @@ void finish (void) { finished = 1; }
         }
         const ders = [];
         for (let i = 0; i < n; i++) {
+          at.stage = `encoding certificate ${i}`;
           const cert = certs.add(HDR + i * Process.pointerSize).readPointer();
           if (cert.isNull()) {
             tlsLog(host, `certificate ${i} unreadable; allowing ${host}`);
@@ -5980,7 +6100,8 @@ void finish (void) { finished = 1; }
           if (len > 0) Memory.copy(buf, derArr.add(HDR), len);
           ders.push({ ptr: buf, len });
         }
-        const verdict = withJni((j) => validate(j, host, ders), () => ({ valid: false, reason: "no JVM", infra: true }));
+        at.stage = "entering Java";
+        const verdict = withJni((j) => validate(j, host, ders, at), () => ({ valid: false, reason: "no JVM", infra: true }));
         if (verdict.infra) {
           tlsLog(host, `infrastructure failure (${verdict.reason}); allowing ${host || "?"}`);
           return 1;
@@ -5991,15 +6112,14 @@ void finish (void) { finished = 1; }
         }
         return invalidOutcome(host, verdict.reason);
       } catch (error) {
-        tlsLog(host, `error on ${host || "?"} (allowing): ${error}`);
-        return 1;
+        return errorOutcome(host, at.stage, error);
       }
     }, "uint8", ["pointer", "pointer", "pointer", "pointer"]);
   }
   function installNative(m) {
     if (nativeInstalled) return true;
     try {
-      api.runtimeInvoke = apiFn(m, "il2cpp_runtime_invoke", "pointer", ["pointer", "pointer", "pointer", "pointer"]);
+      api.runtimeInvoke = apiFn(m, "il2cpp_runtime_invoke", "pointer", ["pointer", "pointer", "pointer", "pointer"], CALL);
       api.classFromName = apiFn(m, "il2cpp_class_from_name", "pointer", ["pointer", "pointer", "pointer"]);
       api.classGetMethod = apiFn(m, "il2cpp_class_get_method_from_name", "pointer", ["pointer", "pointer", "int"]);
       api.objectGetClass = apiFn(m, "il2cpp_object_get_class", "pointer", ["pointer"]);
@@ -6009,6 +6129,17 @@ void finish (void) { finished = 1; }
       api.domainGet = apiFn(m, "il2cpp_domain_get", "pointer", []);
       api.domainAssemblies = apiFn(m, "il2cpp_domain_get_assemblies", "pointer", ["pointer", "pointer"]);
       api.assemblyImage = apiFn(m, "il2cpp_assembly_get_image", "pointer", ["pointer"]);
+      const assetRva = assetIsValidRva(apkFromModule(m));
+      const rva = assetRva != null ? assetRva : ISVALID_RVA;
+      const exact = m.base.add(rva);
+      if (looksLikeIsValid(exact)) {
+        isValidImpl = makeImpl();
+        Interceptor.replace(exact, isValidImpl);
+        nativeInstalled = true;
+        log(`TLS: IsValid replaced at exact address ${exact} (base ${m.base} + 0x${rva.toString(16)}, ${assetRva != null ? "apk asset" : "built-in"} rva); mode ${ENFORCE ? "ENFORCE" : "report-only"}`);
+        return true;
+      }
+      log(`TLS: no return-true body at ${exact} (0x${rva.toString(16)}); resolving IsValid by name instead`);
       const domain = api.domainGet();
       const sizeOut = Memory.alloc(Process.pointerSize);
       const assemblies = api.domainAssemblies(domain, sizeOut);
@@ -6029,12 +6160,10 @@ void finish (void) { finished = 1; }
       if (method.isNull()) throw Error("IsValid not found");
       const entry = method.readPointer();
       if (entry.isNull()) throw Error("IsValid has no native code");
-      const expected = m.base.add(ISVALID_RVA);
-      const match = entry.equals(expected);
       isValidImpl = makeImpl();
       Interceptor.replace(entry, isValidImpl);
       nativeInstalled = true;
-      log(`TLS: IsValid replaced early via il2cpp C API at ${entry} (dump RVA check ${match ? "ok" : `MISMATCH, expected ${expected}`}); mode ${ENFORCE ? "ENFORCE" : "report-only"}`);
+      log(`TLS: IsValid replaced by name at ${entry} (exact-address check ${entry.equals(exact) ? "ok" : `MISMATCH, expected ${exact}`}); mode ${ENFORCE ? "ENFORCE" : "report-only"}`);
       return true;
     } catch (error) {
       if (!installFailLogged) {
@@ -8752,7 +8881,7 @@ void onLeave (GumInvocationContext * ic) {
     });
   }
   section("payload from the apk", () => {
-    const apk = apkPath();
+    const apk = apkPath2();
     if (!apk) {
       log("payload: the apk was not found");
       return;
@@ -8885,7 +9014,7 @@ void onLeave (GumInvocationContext * ic) {
     }
   });
   section("emojis from the plugin archive", () => schedule(2e4, fetchEmojis, "emoji check"));
-  function apkPath() {
+  function apkPath2() {
     try {
       const f = new File("/proc/self/maps", "rb");
       let line = "";
@@ -13917,16 +14046,16 @@ ${stats.wins}/${stats.losses} (${winRate(stats.wins, stats.losses)}%)`;
   const APK_LEVEL = 4;
   const patchVersion = (revision) => `v${APK_LEVEL}.${revision}`;
   const PATCH_NOTES = {
-    en: "A reliability improvement to the recent security update. Nothing changes in how you play.",
-    ru: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0438\u0435 \u043D\u0430\u0434\u0451\u0436\u043D\u043E\u0441\u0442\u0438 \u043D\u0435\u0434\u0430\u0432\u043D\u0435\u0433\u043E \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438. \u0412 \u0438\u0433\u0440\u0435 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F.",
-    de: "Eine Zuverl\xE4ssigkeitsverbesserung des j\xFCngsten Sicherheitsupdates. Am Spiel \xE4ndert sich nichts.",
-    es: "Una mejora de fiabilidad de la reciente actualizaci\xF3n de seguridad. Nada cambia en el juego.",
-    fr: "Une am\xE9lioration de la fiabilit\xE9 de la r\xE9cente mise \xE0 jour de s\xE9curit\xE9. Rien ne change dans le jeu.",
-    it: "Un miglioramento dell'affidabilit\xE0 del recente aggiornamento di sicurezza. Nel gioco non cambia nulla.",
-    pl: "Poprawa niezawodno\u015Bci niedawnej aktualizacji zabezpiecze\u0144. W grze nic si\u0119 nie zmienia.",
-    pt: "Uma melhoria de confiabilidade da recente atualiza\xE7\xE3o de seguran\xE7a. Nada muda no jogo.",
-    tr: "Son g\xFCvenlik g\xFCncellemesinin g\xFCvenilirli\u011Finde bir iyile\u015Ftirme. Oyunda hi\xE7bir \u015Fey de\u011Fi\u015Fmez.",
-    zh: "\u5BF9\u8FD1\u671F\u5B89\u5168\u66F4\u65B0\u7684\u53EF\u9760\u6027\u6539\u8FDB\u3002\u6E38\u620F\u4F53\u9A8C\u6CA1\u6709\u53D8\u5316\u3002"
+    en: "Fixes a fault in the server identity check that could leave the game loading forever, for example after a match.",
+    ru: "\u0418\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D \u0441\u0431\u043E\u0439 \u0432 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0435 \u043F\u043E\u0434\u043B\u0438\u043D\u043D\u043E\u0441\u0442\u0438 \u0441\u0435\u0440\u0432\u0435\u0440\u0430, \u0438\u0437-\u0437\u0430 \u043A\u043E\u0442\u043E\u0440\u043E\u0433\u043E \u0438\u0433\u0440\u0430 \u043C\u043E\u0433\u043B\u0430 \u0431\u0435\u0441\u043A\u043E\u043D\u0435\u0447\u043D\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044C\u0441\u044F, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 \u043F\u043E\u0441\u043B\u0435 \u043C\u0430\u0442\u0447\u0430.",
+    de: "Behebt einen Fehler in der Pr\xFCfung der Serveridentit\xE4t, durch den das Spiel endlos laden konnte, zum Beispiel nach einem Match.",
+    es: "Corrige un fallo en la verificaci\xF3n de identidad del servidor que pod\xEDa dejar el juego cargando sin fin, por ejemplo tras una partida.",
+    fr: "Corrige un d\xE9faut de la v\xE9rification de l'identit\xE9 du serveur qui pouvait bloquer le jeu sur un chargement sans fin, par exemple apr\xE8s un match.",
+    it: "Corregge un errore nella verifica dell'identit\xE0 del server che poteva lasciare il gioco in caricamento infinito, per esempio dopo una partita.",
+    pl: "Naprawia b\u0142\u0105d weryfikacji to\u017Csamo\u015Bci serwera, przez kt\xF3ry gra mog\u0142a \u0142adowa\u0107 si\u0119 bez ko\u0144ca, na przyk\u0142ad po meczu.",
+    pt: "Corrige uma falha na verifica\xE7\xE3o de identidade do servidor que podia deixar o jogo carregando sem fim, por exemplo ap\xF3s uma partida.",
+    tr: "Sunucu kimlik do\u011Frulamas\u0131nda, \xF6rne\u011Fin ma\xE7tan sonra oyunun sonsuza dek y\xFCklenmesine yol a\xE7abilen bir hata d\xFCzeltildi.",
+    zh: "\u4FEE\u590D\u4E86\u670D\u52A1\u5668\u8EAB\u4EFD\u9A8C\u8BC1\u4E2D\u7684\u4E00\u4E2A\u6545\u969C\uFF0C\u8BE5\u6545\u969C\u53EF\u80FD\u5BFC\u81F4\u6E38\u620F\u4E00\u76F4\u52A0\u8F7D\uFF0C\u4F8B\u5982\u5728\u5BF9\u5C40\u7ED3\u675F\u540E\u3002"
   };
   function createUpdateNotices(updater, io) {
     let downloadStarted = false, lastStatus = "";
